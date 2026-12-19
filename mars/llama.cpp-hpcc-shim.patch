@@ -1,0 +1,309 @@
+diff --git a/ggml/include/ggml-cuda.h b/ggml/include/ggml-cuda.h
+index 1cd81ee..201ff12 100644
+--- a/ggml/include/ggml-cuda.h
++++ b/ggml/include/ggml-cuda.h
+@@ -7,7 +7,10 @@
+ extern "C" {
+ #endif
+ 
+-#ifdef GGML_USE_HIP
++#if defined(GGML_USE_HIP) && defined(GGML_USE_HPCC)
++#define GGML_CUDA_NAME "HPCC"
++#define GGML_CUBLAS_NAME "hcBLAS"
++#elif defined(GGML_USE_HIP)
+ #define GGML_CUDA_NAME "ROCm"
+ #define GGML_CUBLAS_NAME "hipBLAS"
+ #elif defined(GGML_USE_MUSA)
+diff --git a/ggml/src/ggml-cuda/common-math.cuh b/ggml/src/ggml-cuda/common-math.cuh
+index 51efa28..eb3cf40 100644
+--- a/ggml/src/ggml-cuda/common-math.cuh
++++ b/ggml/src/ggml-cuda/common-math.cuh
+@@ -78,7 +78,7 @@ static __device__ __forceinline__ void ggml_cuda_mad(float & acc, const float2 v
+     acc += v.y*u.y;
+ }
+ 
+-#if defined(GGML_USE_HIP) && (defined(RDNA2) || defined(RDNA3) || defined(RDNA4_M) || defined(RDNA4) || defined(__gfx906__) || defined(CDNA))
++#if defined(GGML_USE_HIP) && !defined(GGML_USE_HPCC) && (defined(RDNA2) || defined(RDNA3) || defined(RDNA4_M) || defined(RDNA4) || defined(__gfx906__) || defined(CDNA))
+ #define V_DOT2_F32_F16_AVAILABLE
+ #endif // defined(GGML_USE_HIP) && (defined(RDNA2) || defined(RDNA3) || defined(RDNA4_M) || defined(RDNA4) || defined(__gfx906__) || defined(CDNA))
+ 
+diff --git a/ggml/src/ggml-cuda/common-reduce.cuh b/ggml/src/ggml-cuda/common-reduce.cuh
+index 4e35ec4..ea79af1 100644
+--- a/ggml/src/ggml-cuda/common-reduce.cuh
++++ b/ggml/src/ggml-cuda/common-reduce.cuh
+@@ -44,7 +44,7 @@ static __device__ __forceinline__ int ggml_cuda_any(int predicate, ggml_cuda_thr
+ // If only_lane0_is_used is set to true, then the performance can be better but only lane 0 is guaranteed to have the correct result.
+ template<typename T, int width, bool only_lane0_is_used = false>
+ static __device__ __forceinline__ T warp_reduce_sum_impl(T x) {
+-#if defined(GGML_USE_HIP)
++#if defined(GGML_USE_HIP) && !defined(GGML_USE_HPCC)
+     if constexpr (width <= 64 && width <= ggml_cuda_get_physical_warp_size()) {
+         static_assert(width >= 2 && width <= 64 && (width & (width - 1)) == 0, "width must be a power of two between 2 and 64");
+         x += ggml_hip_dpp_update<GGML_HIP_DPP_QUAD_PERM_1032>(x);
+@@ -156,7 +156,7 @@ static __device__ __forceinline__ float warp_reduce_max(float x) {
+ template<typename T, int width = WARP_SIZE>
+ static __device__ __forceinline__ T warp_prefix_inclusive_sum(T x) {
+     static_assert(width <= ggml_cuda_get_physical_warp_size(), "width must not exceed the physical warp size");
+-#if defined(GGML_USE_HIP)
++#if defined(GGML_USE_HIP) && !defined(GGML_USE_HPCC)
+     if constexpr (std::is_same_v<T, float> && (width == 32 || width == 64)) {
+         x += ggml_hip_dpp_update<GGML_HIP_DPP_ROW_SHR_1, 0xf, false>(x);
+         x += ggml_hip_dpp_update<GGML_HIP_DPP_ROW_SHR_2, 0xf, false>(x);
+diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
+index d021341..f34adae 100644
+--- a/ggml/src/ggml-cuda/common.cuh
++++ b/ggml/src/ggml-cuda/common.cuh
+@@ -11,7 +11,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ 
+-#if defined(GGML_USE_HIP)
++#if defined(GGML_USE_HIP) && !defined(GGML_USE_HPCC)
+ #define GGML_COMMON_DECL_HIP
+ #define GGML_COMMON_IMPL_HIP
+ #else
+@@ -23,7 +23,9 @@
+ #endif
+ #endif
+ 
+-#if defined(GGML_USE_HIP)
++#if defined(GGML_USE_HPCC)
++#include "vendors/hpcc.h"
++#elif defined(GGML_USE_HIP)
+ #include "vendors/hip.h"
+ #elif defined(GGML_USE_MUSA)
+ #include "vendors/musa.h"
+@@ -234,7 +236,7 @@ int ggml_cuda_get_device();
+ #endif // !defined(GGML_CUDA_NO_FA) && !(defined(GGML_USE_MUSA) && __MUSA_ARCH__ < 220)
+ 
+ static constexpr __device__ int ggml_cuda_get_physical_warp_size() {
+-#if defined(GGML_USE_HIP) && (defined(__GFX9__) || defined(__GFX8__))
++#if defined(GGML_USE_HIP) && (defined(__GFX9__) || defined(__GFX8__) || defined(GGML_USE_HPCC))
+     return 64;
+ #else
+     return 32;
+diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
+index bb8bbac..58ecea4 100644
+--- a/ggml/src/ggml-cuda/ggml-cuda.cu
++++ b/ggml/src/ggml-cuda/ggml-cuda.cu
+@@ -436,7 +436,16 @@ static ggml_cuda_device_info ggml_cuda_init() {
+         CUDA_CHECK(cudaDeviceGetAttribute(&supports_coop_launch, cudaDevAttrCooperativeLaunch, physical_id));
+         info.devices[id].supports_cooperative_launch = !!supports_coop_launch;
+ 
+-#if defined(GGML_USE_HIP)
++#if defined(GGML_USE_HPCC)
++        info.devices[id].smpbo = prop.sharedMemPerBlockOptin;
++        // 向 llama.cpp 呈现 CDNA3/gfx942：wave64 + MFMA 16x16x16 f16/bf16、16x16x32 i8、16x16x8 tf32，
++        // 与 vendors/hpcc.h 中的编译期 CDNA3 家族保持一致。
++        info.devices[id].cc = GGML_CUDA_CC_CDNA3;
++        GGML_LOG_INFO("  Device %d: %s, HPCC (CDNA3-compat 0x%x), VMM: %s, Wave Size: %d, VRAM: %zu MiB\n",
++                      id, prop.name, info.devices[id].cc & 0xffff,
++                      device_vmm ? "yes" : "no", prop.warpSize,
++                      device_vram_mib);
++#elif defined(GGML_USE_HIP)
+         info.devices[id].smpbo = prop.sharedMemPerBlock;
+ 
+         info.devices[id].cc = ggml_cuda_parse_id(prop.gcnArchName);
+diff --git a/ggml/src/ggml-cuda/internal-ops.cu b/ggml/src/ggml-cuda/internal-ops.cu
+index 25e4573..c46eb4d 100644
+--- a/ggml/src/ggml-cuda/internal-ops.cu
++++ b/ggml/src/ggml-cuda/internal-ops.cu
+@@ -236,7 +236,9 @@ static __global__ void cache_assign(
+ 
+     // the kernels between two layers evict the lists from the caches, load them in parallel before the serial updates
+     for (int i = 32*threadIdx.x; i < 4*st.n_slots + 2*st.n_class; i += 32*blockDim.x) {
++#if !defined(GGML_USE_HPCC)
+         asm volatile("prefetch.global.L1 [%0];" :: "l"(st.key_of + i));
++#endif // !defined(GGML_USE_HPCC)
+     }
+ 
+     for (int e = threadIdx.x; e < st.n_expert; e += blockDim.x) {
+diff --git a/ggml/src/ggml-cuda/mma.cuh b/ggml/src/ggml-cuda/mma.cuh
+index ca798e5..131d92b 100644
+--- a/ggml/src/ggml-cuda/mma.cuh
++++ b/ggml/src/ggml-cuda/mma.cuh
+@@ -681,7 +681,13 @@ namespace ggml_cuda_mma {
+         static constexpr int         J  = J_;
+         static constexpr data_layout dl = DATA_LAYOUT_I_MAJOR_SCRAMBLED;
+ 
++#if defined(CDNA) || defined(GCN) || defined(GGML_USE_HPCC)
++        // Mars/htcc treats the __device__ constexpr helper as a device-only call in class-scope
++        // initializers (host pass). Wave size on CDNA/GCN and Mars is 64.
++        static constexpr int ne = I * J / 64;
++#else
+         static constexpr int ne = I * J / ggml_cuda_get_physical_warp_size();
++#endif
+         half2 x[ne] = {{0.0f, 0.0f}};
+ 
+         static constexpr __device__ bool supported() {
+@@ -1489,7 +1495,7 @@ namespace ggml_cuda_mma {
+ 
+     static __device__ __forceinline__ void mma(
+             tile<32, 32, int> & D, const tile<32, 4, int> & A, const tile<32, 4, int> & B) {
+-#if defined(AMD_MFMA_AVAILABLE)
++#if defined(AMD_MFMA_AVAILABLE) && !defined(GGML_USE_HPCC)
+         using int32x16_t = __attribute__((__vector_size__(16 * sizeof(int)))) int;
+         int32x16_t * acc = (int32x16_t *) D.x;
+ #if defined(CDNA4) || defined(CDNA3)
+diff --git a/ggml/src/ggml-cuda/vendors/hpcc.h b/ggml/src/ggml-cuda/vendors/hpcc.h
+new file mode 100644
+index 0000000..e963912
+--- /dev/null
++++ b/ggml/src/ggml-cuda/vendors/hpcc.h
+@@ -0,0 +1,147 @@
++#pragma once
++
++// Mars HTHPCC vendor compatibility header for llama.cpp ggml-cuda.
++//
++// 接入方式：让 ggml-cuda 以 ROCm/CDNA 的 wave64 + MFMA 路径编译（复用 tile<> 抽象与
++// 所有 `#ifdef GGML_USE_HIP` 的 wave64 分支），通过本文件里的「模拟函数层」把
++//   - AMD GCN/MFMA builtin  -> Mars htcc 的 __builtin_htc_mma_* / 软件实现
++//   - 缺失的 CUDA 内建 __dp4a -> 软件实现
++//   - 少量 hip API 名称      -> cu-bridge 的 cuda* 等价物
++// 全部对齐到 Mars 真机（SDK 3.10.2.6，htcore1000，waveSize=64）。
++
++#include <cuda_runtime.h>
++#include <cuda.h>
++#include <cublas_v2.h>
++#include <cublasLt.h>
++#include <cuda_bf16.h>
++#include <cuda_fp16.h>
++#include <cuda_fp8.h>
++#include <cstdint>
++
++// Mars 物理 wave 宽度为 64，线程掩码必须 64 位。
++typedef uint64_t ggml_cuda_thread_mask_t;
++
++// llama.cpp 的 HIP 构建把 __CUDA_ARCH__ 固定为高值（vendors/hip.h: 1300），
++// 设备端用不到 NVIDIA 的 TURING/AMPERE/... 宏（它们都带 !defined(GGML_USE_HIP) 守卫），
++// 这里保持一致以免 host/device 两侧分叉。
++#ifdef __CUDA_ARCH__
++#undef __CUDA_ARCH__
++#endif
++#define __CUDA_ARCH__ 1300
++
++// ---------------------------------------------------------------------------
++// 架构族：向 llama.cpp 呈现 CDNA3（wave64 + MFMA 16x16x16 f16/bf16、16x16x32 i8、
++// 16x16x8 tf32），对应 Mars htcore1000 的 __builtin_htc_mma_* 能力集合。
++// ---------------------------------------------------------------------------
++#ifndef CDNA
++#define CDNA
++#endif
++#ifndef CDNA3
++#define CDNA3
++#endif
++
++// ---------------------------------------------------------------------------
++// hip API 兼容名（ggml-cuda 的 GGML_USE_HIP 分支里仅用到这几个）
++// ---------------------------------------------------------------------------
++#define hipSuccess                   cudaSuccess
++#define hipGetLastError              cudaGetLastError
++#define hipErrorNotSupported         cudaErrorNotSupported
++// cu-bridge 无 CoarseGrain 枚举；该调用仅是性能提示，退化为 ReadMostly。
++#define hipMemAdviseSetCoarseGrain   cudaMemAdviseSetReadMostly
++
++// ---------------------------------------------------------------------------
++// 缺失的 CUDA 内建：__dp4a（4x int8 点积 + 累加）
++// ext_vector_type(4) 在 htcc 上生成逐字节乘加（探针 TEST5 数值与参考一致）。
++// ---------------------------------------------------------------------------
++typedef __attribute__((ext_vector_type(4))) signed char   int8x4_t;
++typedef __attribute__((ext_vector_type(4))) unsigned char uint8x4_t;
++
++static __device__ __forceinline__ int hpcc_dp4a_i(const int a, const int b, const int c) {
++    const int8x4_t va = reinterpret_cast<const int8x4_t &>(a);
++    const int8x4_t vb = reinterpret_cast<const int8x4_t &>(b);
++    return c + va[0] * vb[0] + va[1] * vb[1] + va[2] * vb[2] + va[3] * vb[3];
++}
++
++static __device__ __forceinline__ unsigned int hpcc_dp4a_u(const unsigned int a, const unsigned int b, const unsigned int c) {
++    const uint8x4_t va = reinterpret_cast<const uint8x4_t &>(a);
++    const uint8x4_t vb = reinterpret_cast<const uint8x4_t &>(b);
++    return c + (unsigned) va[0] * vb[0] + (unsigned) va[1] * vb[1] + (unsigned) va[2] * vb[2] + (unsigned) va[3] * vb[3];
++}
++
++static __device__ __forceinline__ int __dp4a(const int a, const int b, const int c) {
++    return hpcc_dp4a_i(a, b, c);
++}
++
++static __device__ __forceinline__ unsigned int __dp4a(const unsigned int a, const unsigned int b, const unsigned int c) {
++    return hpcc_dp4a_u(a, b, c);
++}
++
++// ---------------------------------------------------------------------------
++// 模拟函数层：AMD GCN builtin 名 -> Mars htcc builtin / 软件实现
++// 说明：名为 __builtin_* 的宏在预处理阶段是普通宏，展开后指向 Mars 实现。
++// 数值与 fragment 布局已由真机探针逐元素核对（p_shim_math.cpp / p_builtin_layout.cpp）。
++// ---------------------------------------------------------------------------
++
++// MFMA 16x16x16 f16 -> Mars 16x16x16f16
++#define __builtin_amdgcn_mfma_f32_16x16x16f16(a, b, c, i0, i1, i2) \
++    __builtin_htc_mma_16x16x16f16((a), (b), (c))
++
++// MFMA 16x16x16 bf16 (1k) -> Mars 16x16x16bf16
++#define __builtin_amdgcn_mfma_f32_16x16x16bf16_1k(a, b, c, i0, i1, i2) \
++    __builtin_htc_mma_16x16x16bf16((a), (b), (c))
++
++// MFMA 16x16x16 i8 -> Mars 16x16x16i8
++#define __builtin_amdgcn_mfma_i32_16x16x16i8(a, b, c, i0, i1, i2) \
++    __builtin_htc_mma_16x16x16i8((a), (b), (c))
++
++// MFMA 16x16x32 i8 (CDNA3 / gfx942) -> 拆成两次 16x16x16i8。
++// llama.cpp 的 CDNA3 路径把 tile<16,8,int> 的两段 int 直接 reinterpret 成 int64 传入，
++// 低 32 位即 CDNA2 路径的 A.x[0] 段、高 32 位即 A.x[1] 段，因此按 lo/hi 两次累加等价。
++typedef int hpcc_i32x4_t __attribute__((ext_vector_type(4)));
++
++static __device__ __forceinline__ hpcc_i32x4_t hpcc_mfma_i32_16x16x32_i8(
++        const int64_t a, const int64_t b, const hpcc_i32x4_t c) {
++    const int a0 = (int) (uint32_t) ((uint64_t) a & 0xffffffffu);
++    const int a1 = (int) (uint32_t) ((uint64_t) a >> 32);
++    const int b0 = (int) (uint32_t) ((uint64_t) b & 0xffffffffu);
++    const int b1 = (int) (uint32_t) ((uint64_t) b >> 32);
++    hpcc_i32x4_t acc = __builtin_htc_mma_16x16x16i8(a0, b0, c);
++    acc = __builtin_htc_mma_16x16x16i8(a1, b1, acc);
++    return acc;
++}
++
++#define __builtin_amdgcn_mfma_i32_16x16x32_i8(a, b, c, i0, i1, i2) \
++    hpcc_mfma_i32_16x16x32_i8((int64_t) (a), (int64_t) (b), (c))
++
++// MFMA 16x16x8 tf32 (CDNA3 xf32) -> Mars 16x16x8tf32
++#define __builtin_amdgcn_mfma_f32_16x16x8_xf32(a, b, c, i0, i1, i2) \
++    __builtin_htc_mma_16x16x8tf32((a), (b), (c))
++
++// GCN sdot4 / sudot4 -> 软件 dp4a
++#define __builtin_amdgcn_sdot4(a, b, c, sat) hpcc_dp4a_i((a), (b), (c))
++#define __builtin_amdgcn_sudot4(neg_a, a, neg_b, b, c, sat) hpcc_dp4a_u((unsigned) (a), (unsigned) (b), (unsigned) (c))
++
++// GCN 等待/调度提示 -> Mars 等价物 / 空操作
++#define __builtin_amdgcn_s_sleep(x)                  __nanosleep(100)
++#define __builtin_amdgcn_sched_group_barrier(m, c, i) ((void) 0)
++
++// GCN v_alignbyte_b32：取 {hi,lo} 拼接后的 8 字节里从第 c 字节起的 4 字节
++static __device__ __forceinline__ uint32_t hpcc_alignbyte(const uint32_t hi, const uint32_t lo, const uint32_t c) {
++    const uint64_t concat = ((uint64_t) hi << 32) | (uint64_t) lo;
++    return (uint32_t) (concat >> (8 * (c & 3u)));
++}
++#define __builtin_amdgcn_alignbyte(hi, lo, c) hpcc_alignbyte((uint32_t) (hi), (uint32_t) (lo), (uint32_t) (c))
++
++// GCN readlane -> 64 宽 __shfl_sync
++#define __builtin_amdgcn_readlane(v, l) __shfl_sync((unsigned long long) 0xffffffffffffffffULL, (v), (l))
++
++// GCN v_perm_b32：选择字节。sel 每个字节给出一个 0..7 的源字节号：
++// 0..3 取 lo 的字节，4..7 取 hi 的字节（与 hip.h 的软件实现一致）。
++// CUDA __byte_perm 的 selector 是 4 个 4bit nibble，这里做一次压缩映射。
++static __device__ __forceinline__ uint32_t ggml_hip_perm(const uint32_t hi, const uint32_t lo, const uint32_t sel) {
++    const uint32_t s = ((sel)        & 7u)
++                     | (((sel >>  8) & 7u) << 4)
++                     | (((sel >> 16) & 7u) << 8)
++                     | (((sel >> 24) & 7u) << 12);
++    return __byte_perm(lo, hi, s);
++}
+diff --git a/ggml/src/ggml-cuda/vendors/hpcc_include/hip/hip_cooperative_groups.h b/ggml/src/ggml-cuda/vendors/hpcc_include/hip/hip_cooperative_groups.h
+new file mode 100644
+index 0000000..1b2ff4c
+--- /dev/null
++++ b/ggml/src/ggml-cuda/vendors/hpcc_include/hip/hip_cooperative_groups.h
+@@ -0,0 +1,3 @@
++#pragma once
++// Shim: HIP cooperative groups header -> cu-bridge cooperative_groups.h
++#include <cooperative_groups.h>

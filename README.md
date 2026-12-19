@@ -1,0 +1,76 @@
+# llama.cpp-mars
+
+## 概述
+
+llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
+
+> 上游源：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）。
+> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6` ——
+> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+
+## 特性
+
+**支持**：
+- GGUF 模型 GPU 推理：llama-cli / llama-server（OpenAI 兼容 API）/ llama-bench / llama-perplexity / llama-quantize 全工具链
+- test-backend-ops 后端算子测试全数通过（多卡 + CPU 回退）
+- 端到端生成门禁：小模型 GPU vs CPU greedy 输出逐字节一致
+- HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`，Q4_K_M 等）
+- 真卡验证模型：Qwen3.5-2B、Qwen4-35B-A3B（GGUF，llama-server 端到端）
+
+**不支持 / 已知限制**：
+- FlashAttention 仅支持 f16-f16 KV
+- token_embd（q6_K）回退 CPU
+- 无 VMM / graphs / NCCL 支持
+
+**分支与版本特性**：
+
+| 分支 | 版本 | 特性要点 |
+|---|---|---|
+| `main` | 1.2.0 | 当前基线：hpcc 后端适配（vendor shim），真卡全链验证通过 |
+
+## 编译
+
+前置条件：HPCC SDK 与 cu-bridge 编译器包装环境（完整环境设置见 AGENTS.md）；CMake 路径另需 cmake/ninja。
+
+```bash
+bash mars/build.sh && bash mars/build_llama.sh   # 手工 htcc 路径（ggml + llama 库，无需 cmake）
+bash mars/build_cmake.sh                          # CMake 全量构建（llama-cli/llama-server/llama-bench 等）
+```
+
+完整构建环境、依赖与实机注意事项见 [AGENTS.md](AGENTS.md)。
+
+## 验证
+
+```bash
+test-backend-ops -b HPCC0 -b HPCC1 -b CPU
+```
+
+测试条件：Mars GPU 真卡；后端算子测试全数通过；另以小模型 GPU vs CPU greedy 输出逐字节一致、llama-server OpenAI API 端到端生成 + llama-bench 为门禁；逐项测试数据见 [AGENTS.md](AGENTS.md)。
+
+## 运行
+
+```bash
+# 交互推理
+llama-cli -m <模型目录>/<Model>-Q4_K_M.gguf
+
+# OpenAI 兼容服务（健康检查 /health；对话 /v1/chat/completions）
+llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host <监听地址> --port <端口> -c <上下文长度>
+
+# 性能基准
+llama-bench -m <模型.gguf>
+```
+
+- Demo 案例：`llama-cli` 交互生成；`llama-server` OpenAI API 端到端
+- 模型：GGUF 模型；真卡验证 Qwen3.5-2B、Qwen4-35B-A3B（thinking 模型经 `chat_template_kwargs` 关闭思考，详见 AGENTS.md）；`llama-server -m` 需指向具体 .gguf 文件
+- 算子性能：llama-bench 实测（Qwen4-35B-A3B：pp512 约 1473 t/s、tg128 约 30.5 t/s）；量化管线（HF→f16→Q4_K_M）与逐项数据见 [AGENTS.md](AGENTS.md)
+
+## Release 情况
+
+各版本以 tag 发布（源码发布）；见 [Releases](../../releases) 页。
+许可与引用：见 [LICENSE](LICENSE)（MIT License）。若对您的研究有帮助，请引用原始工作（见上游 [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) 仓库的引用说明）。
+
+## Disclaimer / 免责声明
+
+本仓库代码基于上游开源项目适配修改，仅供研究测试使用。运行产生的任何系统异常、GPU 硬件损坏、数据丢失等风险，均由使用者自行承担，仓库维护者不承担相关责任。使用即表示同意本声明。联系邮箱：labelnet@foxmail.com。
+
+The code in this repository is adapted from upstream open-source projects for research and testing only. Users shall bear all risks including system exceptions, GPU hardware damage, data loss, etc. The maintainers are not liable for any damages. By using this code, you agree to this disclaimer. Contact: labelnet@foxmail.com.

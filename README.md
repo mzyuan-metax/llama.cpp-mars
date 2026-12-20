@@ -51,31 +51,30 @@ test-backend-ops -b HPCC0 -b HPCC1 -b CPU
 
 ### 一键部署（预编译包）
 
-Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库；运行需 Mars GPU + HPCC SDK 环境）。安装脚本自动下载并写入 `env.sh` 配置环境变量（PATH / LD_LIBRARY_PATH），装完即可用命令部署启动模型：
+Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库）。安装脚本为 nvm 式一键安装：自动下载二进制包、生成带运行时检查的启动器、自动写入 `~/.bashrc` 配置 shell 环境；装完新开终端即可用一条命令部署启动模型：
 
 ```bash
-# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote，
-# 自动从 Releases 下载最新包；VERSION=v1.2.0 可指定版本）
+# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote；VERSION=v1.2.0 可指定版本）
 git clone <本仓 URL> llama.cpp-mars
 cd llama.cpp-mars && bash mars/install.sh
 
 # 离线机器：tarball 拷到目标机后本地安装（无需 git/网络）
 TARBALL=/path/to/llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
-
-# 激活环境变量（安装结束会打印确切命令）
-source ~/llama.cpp-mars/env.sh
 ```
 
-部署启动模型案例（`-m` 必须指向模型目录内具体 `.gguf` 文件）：
+安装后新开终端（或 `source ~/.bashrc`；`RC=0` 跳过 shell 配置时需手动 `source <安装目录>/env.sh`），直接运行即可 —— 启动器会自动检查 HPCC SDK 与 Mars GPU 驱动是否安装，缺失会明确提示；只要驱动 + SDK 在位就能运行：
 
 ```bash
-# OpenAI 兼容服务（健康检查 /health；对话 /v1/chat/completions）
+# 部署启动模型：OpenAI 兼容服务（-m 必须指向模型目录内具体 .gguf 文件）
 llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8080 -c 4096
 
 # 验证服务
 curl http://127.0.0.1:8080/health
 curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
   -d '{"messages":[{"role":"user","content":"hello"}],"chat_template_kwargs":{"enable_thinking":false}}'
+
+# 自检：报告 SDK / 驱动 / 工具状态
+llama-mars-doctor
 ```
 
 ### 源码运行

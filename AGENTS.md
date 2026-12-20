@@ -325,17 +325,27 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   Libs are copied with `cp -a` so `.so` symlinks stay symlinks (plain `install`
   would dereference them and triple-copy the fatbin libs). Set
   INCLUDE_TEST_BINARIES=1 to also bundle `test-backend-ops`.
-- `mars/install.sh` (target machine): one-command install. Downloads the tarball
-  from GitHub Releases (`releases/latest`, or `VERSION=<tag>`; `TARBALL=<file>`
-  for air-gapped local installs), extracts to INSTALL_PREFIX (default
-  `~/llama.cpp-mars`), writes `env.sh` (PATH + LD_LIBRARY_PATH incl.
-  `$HPCC_PATH/lib`), checks the SDK is present, and smoke-tests `llama-cli
-  --version`. FORCE=1 overrides a non-empty foreign prefix.
-- The binaries carry build-time RUNPATHs; `env.sh` puts `lib/`+`bin/` on
-  LD_LIBRARY_PATH so those are never consulted. Runtime still needs the HPCC
-  SDK (`/opt/hpcc`) and a Mars GPU on the target.
-- Verified on real card (2026-12-20): install from tarball -> `llama-server`
-  Qwen3.5-2B-Q4_K_M `-ngl 99` -> `/health` 200 + OpenAI chat API OK.
+- `mars/install.sh` (target machine): nvm-style one-command install. Downloads
+  the tarball from GitHub Releases (`releases/latest`, or `VERSION=<tag>`;
+  `TARBALL=<file>` for air-gapped local installs), extracts to INSTALL_PREFIX
+  (default `~/llama.cpp-mars`), then:
+  - moves real binaries to `libexec/` and generates launchers in `bin/` plus a
+    `llama-mars-doctor` self-check command;
+  - each launcher runtime-checks the HPCC SDK (`$HPCC_PATH` or `/opt/hpcc`,
+    `Version.txt`) and the Mars GPU driver (`/dev/htcd` char device; warns if
+    not rw for the user), sets HPCC_PATH + LD_LIBRARY_PATH, then execs the
+    libexec binary;
+  - writes `env.sh` and appends a marker-delimited block to `~/.bashrc`
+    (idempotent replace on re-run; `RC=0` skips) so tools work from any new
+    terminal without manual sourcing;
+  - smoke-tests `llama-cli --version` through the launcher.
+- Driver/SDK presence at runtime = `/dev/htcd` (htcd kernel module char device)
+  + `$HPCC_PATH/Version.txt`; as long as driver + SDK are installed the
+  launchers run. FORCE=1 overrides a non-empty foreign prefix.
+- Verified on real card (2026-12-20): install from tarball -> fresh shell ->
+  `llama-server` Qwen3.5-2B-Q4_K_M `-ngl 99` -> `/health` 200 + OpenAI chat
+  API OK; `llama-mars-doctor` reports ready; missing-SDK / missing-driver
+  branches fail with clear messages.
 - v1.2.0 asset: `llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz`
   (62160194 bytes, sha256 e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624).
 

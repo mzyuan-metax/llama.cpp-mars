@@ -49,6 +49,37 @@ test-backend-ops -b HPCC0 -b HPCC1 -b CPU
 
 ## 运行
 
+### 一键部署（预编译包）
+
+Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库；运行需 Mars GPU + HPCC SDK 环境）。安装脚本自动下载并写入 `env.sh` 配置环境变量（PATH / LD_LIBRARY_PATH），装完即可用命令部署启动模型：
+
+```bash
+# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote，
+# 自动从 Releases 下载最新包；VERSION=v1.2.0 可指定版本）
+git clone <本仓 URL> llama.cpp-mars
+cd llama.cpp-mars && bash mars/install.sh
+
+# 离线机器：tarball 拷到目标机后本地安装（无需 git/网络）
+TARBALL=/path/to/llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
+
+# 激活环境变量（安装结束会打印确切命令）
+source ~/llama.cpp-mars/env.sh
+```
+
+部署启动模型案例（`-m` 必须指向模型目录内具体 `.gguf` 文件）：
+
+```bash
+# OpenAI 兼容服务（健康检查 /health；对话 /v1/chat/completions）
+llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8080 -c 4096
+
+# 验证服务
+curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"hello"}],"chat_template_kwargs":{"enable_thinking":false}}'
+```
+
+### 源码运行
+
 ```bash
 # 交互推理
 llama-cli -m <模型目录>/<Model>-Q4_K_M.gguf
@@ -66,7 +97,7 @@ llama-bench -m <模型.gguf>
 
 ## Release 情况
 
-各版本以 tag 发布（源码发布）；见 [Releases](../../releases) 页。
+各版本以 tag 发布；Release 附预编译二进制包（linux-x86_64，配合 `mars/install.sh` 一键安装）；见 [Releases](../../releases) 页。
 许可与引用：见 [LICENSE](LICENSE)（MIT License）。若对您的研究有帮助，请引用原始工作（见上游 [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) 仓库的引用说明）。
 
 ## Disclaimer / 免责声明

@@ -315,6 +315,30 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
 - Quantize: `convert_hf_to_gguf.py --outtype f16` then `llama-quantize <in> <out> Q4_K_M`.
   Qwen4-35B-A3B: HF 106G -> f16 113G (~4 min) -> Q4_K_M 33.6G (~2 min).
 
+## Prebuilt package and installer
+
+- `mars/package.sh` (build machine, after `mars/build_cmake.sh`): collects the
+  `build-cmake/bin` tools + shared libs into
+  `dist/llama-cpp-mars-v<VERSION>-hpcc<SDK>-linux-x86_64.tar.gz`
+  (layout `bin/` + `lib/` + `VERSION`). VERSION/SDK auto-detected from
+  CMakeLists.txt and `/opt/hpcc/Version.txt`; override with VERSION=/SDK=.
+  Libs are copied with `cp -a` so `.so` symlinks stay symlinks (plain `install`
+  would dereference them and triple-copy the fatbin libs). Set
+  INCLUDE_TEST_BINARIES=1 to also bundle `test-backend-ops`.
+- `mars/install.sh` (target machine): one-command install. Downloads the tarball
+  from GitHub Releases (`releases/latest`, or `VERSION=<tag>`; `TARBALL=<file>`
+  for air-gapped local installs), extracts to INSTALL_PREFIX (default
+  `~/llama.cpp-mars`), writes `env.sh` (PATH + LD_LIBRARY_PATH incl.
+  `$HPCC_PATH/lib`), checks the SDK is present, and smoke-tests `llama-cli
+  --version`. FORCE=1 overrides a non-empty foreign prefix.
+- The binaries carry build-time RUNPATHs; `env.sh` puts `lib/`+`bin/` on
+  LD_LIBRARY_PATH so those are never consulted. Runtime still needs the HPCC
+  SDK (`/opt/hpcc`) and a Mars GPU on the target.
+- Verified on real card (2026-12-20): install from tarball -> `llama-server`
+  Qwen3.5-2B-Q4_K_M `-ngl 99` -> `/health` 200 + OpenAI chat API OK.
+- v1.2.0 asset: `llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz`
+  (62160194 bytes, sha256 e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624).
+
 ## Verification gates
 
 1. `test-backend-ops -b HPCC0 -b HPCC1 -b CPU`: 0 failures (baseline 28015/28015).

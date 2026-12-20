@@ -12,6 +12,8 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 **支持**：
 - GGUF 模型 GPU 推理：llama-cli / llama-server（OpenAI 兼容 API）/ llama-bench / llama-perplexity / llama-quantize 全工具链
+- CUDA graphs 默认启用（解码提速，实测数据与细节见 AGENTS.md）
+- MTP（Multi-Token Prediction）投机解码：`--spec-type draft-mtp`（自投机，无需独立 draft 模型；Qwen4-35B-A3B 实测生成提速约 24%）
 - test-backend-ops 后端算子测试全数通过（多卡 + CPU 回退）
 - 端到端生成门禁：小模型 GPU vs CPU greedy 输出逐字节一致
 - HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`，Q4_K_M 等）
@@ -20,7 +22,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 **不支持 / 已知限制**：
 - FlashAttention 仅支持 f16-f16 KV
 - token_embd（q6_K）回退 CPU
-- 无 VMM / graphs / NCCL 支持
+- 无 VMM / NCCL 支持(CUDA graphs 已启用,实测数据与细节见 AGENTS.md)
 
 **分支与版本特性**：
 

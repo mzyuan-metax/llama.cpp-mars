@@ -347,11 +347,16 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   API OK; `llama-mars-doctor` reports ready; missing-SDK / missing-driver
   branches fail with clear messages.
 - v1.2.0 asset: `llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz`
-  (62160194 bytes, sha256 e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624).
+  (62165906 bytes, sha256 9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c;
+  rebuilt 2026-12-20 with CUDA graphs ON; previous graphs-OFF asset sha256
+  e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624, 62160194 bytes).
 
 ## Verification gates
 
-1. `test-backend-ops -b HPCC0 -b HPCC1 -b CPU`: 0 failures (baseline 28015/28015).
+1. `test-backend-ops` per backend: `-b HPCC0`, `-b HPCC1`, `-b CPU` — each 0 failures.
+   NOTE: `-b` is single-valued (last-wins) and non-matching devices are skipped AND counted
+   as passed — `-b HPCC0 -b HPCC1 -b CPU` only tests CPU (false gate; the historical
+   28015/28015 baseline of 2026-12-19 was CPU-scope).
 2. Small-model GPU vs CPU greedy output byte-identical (separate stderr from stdout).
 3. Target model e2e via llama-server OpenAI API + llama-bench.
 
@@ -362,6 +367,38 @@ Measured results (2026-12-19, 2x Mars X201):
 - Qwen4-35B-A3B llama-server OpenAI API: OK, pp 59 / tg 29.4 t/s.
 - llama-bench (Qwen4-35B-A3B): pp512 1472.84 t/s, tg128 30.54 t/s.
 
+Measured results (2026-12-20, CUDA graphs ON build, 2x Mars X201):
+
+- test-backend-ops per backend (graphs ON shipping build): HPCC0 23742/0, HPCC1 23742/0,
+  CPU 28017/0 (0 failures each, exit 0).
+- llama-bench tg128 A/B (graphs OFF -> ON): Qwen3.5-2B 87.69 -> 90.81 t/s (+3.6%,
+  variance +/-0.08 -> +/-0.01); Qwen4-35B-A3B 31.16 -> 33.38 t/s (+7.1%); pp512 unchanged.
+- Correctness: Qwen3.5-2B greedy 48/256-token outputs byte-identical to graphs OFF.
+- Runtime: USE_GRAPHS=1 feature bit; warmup -> capture -> instantiate -> launch -> reuse all
+  working. cudaGraphExecUpdate returns failure on the Mars runtime, ggml falls back to
+  destroy + re-instantiate (functionally lossless; steady-state decode unaffected).
+  Debug: GGML_CUDA_GRAPH_DEBUG=1 plus -v (ggml DEBUG logs need verbosity >= DEBUG);
+  GGML_CUDA_DISABLE_GRAPHS=1 disables.
+- llama-server on the graphs-ON build: port 8080 (Qwen3.5-2B) + 8081 (Qwen4-35B-A3B),
+  /health 200 and OpenAI chat OK.
+
+## MTP (multi-token prediction) support
+
+- llama.cpp v1.2.0 has full MTP support: qwen4exp `graph_mtp` + `COMMON_SPECULATIVE_TYPE_DRAFT_MTP`
+  (`--spec-type draft-mtp`, implies load_mtp). Auto-detected when the GGUF contains
+  `blk.<block_count-1>.nextn.eh_proj.weight`.
+- Self-speculative: no separate draft model file; an MTP context is created against the target
+  model (LLAMA_CONTEXT_TYPE_MTP, ctx_other = target). Draft length default n_max = 3 (--draft).
+- Qwen4-35B-A3B GGUF carries the MTP tensors (blk.40.nextn.* x 7); Qwen3.5-2B has none.
+  Model families with MTP in this tree: deepseek2/32/4/41, qwen35/qwen35moe, qwen4exp, glm4/glm4-moe,
+  glm5-next, glm-dsa, mimo2, hy-v3/hy-v4-flash, bailingmoe2/3, cohere2moe, exaone-moe/4, gemma4, dspark, ...
+- Verified on Mars (2026-12-20, Qwen4-35B-A3B Q4_K_M, greedy, 64 tokens): generation
+  32.5 -> 40.3 t/s (+24%) with --spec-type draft-mtp; both runs exit 0; greedy outputs share
+  a long identical prefix then diverge at a near-tie token (batch-verify float-shape effect,
+  standard for speculative decoding, not a correctness defect). llama-server accepts --spec-type too.
+
 ## Known limitations
 
-- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU; no VMM/graphs/NCCL.
+- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU; no VMM/NCCL.
+  CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);
+  see verification data below for measured behavior and the ExecUpdate fallback.

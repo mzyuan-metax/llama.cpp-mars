@@ -83,10 +83,30 @@ index d021341..f34adae 100644
  #else
      return 32;
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index bb8bbac..58ecea4 100644
+index bb8bbac..ae8f947 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
-@@ -436,7 +436,16 @@ static ggml_cuda_device_info ggml_cuda_init() {
+@@ -98,6 +98,19 @@
+ #include <nvml.h>
+ #endif // !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
+ 
++// Mars HTHPCC: upstream defines CU_CHECK (driver-API error checking) only for
++// the non-HIP CUDA path (common-context.cuh guards it with !GGML_USE_HIP).
++// The Mars backend runs ggml-cuda with GGML_USE_HIP, so provide it here for
++// the VMM code path. Guarded: no-op when VMM is off or CU_CHECK exists.
++#if defined(GGML_USE_VMM) && !defined(CU_CHECK)
++static const char * cu_get_error_str(CUresult err) {
++    const char * err_str = nullptr;
++    cuGetErrorString(err, &err_str);
++    return err_str ? err_str : "unknown CUDA driver error";
++}
++#define CU_CHECK(err) CUDA_CHECK_GEN(err, CUDA_SUCCESS, cu_get_error_str)
++#endif
++
+ static_assert(sizeof(half) == sizeof(ggml_fp16_t), "wrong fp16 size");
+ 
+ #define GGML_LOG_WARN_ONCE(str) \
+@@ -436,7 +449,16 @@
          CUDA_CHECK(cudaDeviceGetAttribute(&supports_coop_launch, cudaDevAttrCooperativeLaunch, physical_id));
          info.devices[id].supports_cooperative_launch = !!supports_coop_launch;
  

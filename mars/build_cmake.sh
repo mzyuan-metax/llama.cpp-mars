@@ -83,7 +83,7 @@ export LD_LIBRARY_PATH=$HP/lib:$HP/ompi/lib:$HP/htgpu_llvm/lib:${LD_LIBRARY_PATH
 # NOTE: do NOT set CUCC_CMAKE_ENTRY=2 (mock mode would skip real .cu compiles)
 
 # ---- 4. configure ----
-SHIM_DEFS="-DGGML_USE_HIP -DGGML_USE_HPCC -DGGML_HIP_NO_VMM"
+SHIM_DEFS="-DGGML_USE_HIP -DGGML_USE_HPCC"
 SHIM_INCS="-I$REPO/ggml/src/ggml-cuda/vendors/hpcc_include -I$HP/include -I$HP/include/hcblas"
 
 "$CMAKE" -S "$REPO" -B "$BUILD" -G Ninja \

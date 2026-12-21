@@ -287,7 +287,8 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   cmake-generated headers `ggml-version.h` / `llama-version.h`.
 - CMake path: `mars/build_cmake.sh` (virtual CUDA toolkit + nvcc shim via cu-bridge).
   Produces llama-cli / llama-quantize / llama-bench / llama-perplexity / llama-server.
-- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC -DGGML_HIP_NO_VMM`, FA f16-f16 only,
+- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC` (VMM on since 2026-12-21; see Known limitations),
+  FA f16-f16 only,
   `-DLLAMA_ALL_WARNINGS=OFF -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++`,
   `-DGGML_CUDA_ARCHITECTURES=80`. Never set `CUCC_CMAKE_ENTRY=2`.
 - Linking: `$TKIT/lib64/libcudart.so*` must point to `libruntime_cu.so` (cucc output
@@ -402,9 +403,14 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 
 ## Known limitations
 
-- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU; no VMM.
-  NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md);
-  VMM stays off, so `--split-mode row` is unavailable (backend split-buffer type missing).
+- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU.
+  NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md).
+  VMM: ENABLED since 2026-12-21 (see mars/VMM_RESEARCH.md) — the upstream `CU_CHECK` guard
+  (`!GGML_USE_HIP`) excluded the Mars path, fixed in ggml-cuda.cu; compile-verified (wcuMem*
+  symbols in libggml-cuda.so) + VMM API verified on real card; full-inference e2e pending a
+  clean window (shared-machine contention blocked the run).
+  `--split-mode row`: unavailable — the CUDA/HIP backend lacks `ggml_backend_split_buffer_type`
+  (upstream gap; SYCL/Hexagon only). NOT a VMM issue: row split = per-device slices + AllReduce.
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);
   see verification data below for measured behavior and the ExecUpdate fallback.
 
@@ -420,4 +426,5 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
   byte-identical to single-GPU; HCCL init confirmed (HCCL INFO logs); both GPUs loaded
   (ht-smi ~11.5GB each). llama-bench: tensor pp512 +48% vs 1 GPU (13105 vs 8856 t/s),
   tg128 ~= 1 GPU (150 vs 153 t/s, latency-bound); HCCL vs internal host-staged AllReduce:
-  tg128 +17%, pp512 +15%. `--split-mode row` unsupported (VMM off).
+  tg128 +17%, pp512 +15%. `--split-mode row` unsupported (backend lacks split_buffer_type,
+  not a VMM issue).

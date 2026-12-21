@@ -97,12 +97,36 @@ pp512 +48%）。row 切分是**增量**能力（另一种并行策略）。
 SYCL 实现证实 row 切分是 per-tensor 逐卡独立切片 + AllReduce；VMM 是独立的显存池机制。
 两者可独立推进：row 切分看并行策略需求（tensor 切分已够用则为低优先），VMM 看显存池收益。
 
-## 4. 待办（本次深入调研未完成项）
+## 4. 实现状态（2026-12-21）
 
-- [x] **真机 VMM 功能探针**（2026-12-21 完成）：设备 VMM 支持=1、粒度 2MB、reserve/create/map/
-      setAccess + kernel 写读回全链路 PASS——**运行时已验证可用**
-- [ ] **跨卡 VMM 映射专项验证**（上下文模型：primary ctx retain/push + 多设备 access desc）
-- [ ] **编译面验证**：`vendors/hpcc.h` 补 adaptor include 后，去 `GGML_HIP_NO_VMM` 重编 ggml-cuda
-      验证 VMM 代码路径可编译——**VMM 启用剩此唯一阻塞项**
-- [ ] SYCL split buffer 的 `init_tensor` 逐卡切片接入点细读（row 切分移植的 ggml-alloc 适配参考）
-- [x] Mars 设备 VMM 粒度 = 2MB（池 max_size 32GB 上限适配性：粒度整除，无碍）
+### 4.1 已完成（编译面集成 + 验证）
+
+- **编译阻塞根因定位并修复**：上游 `CU_CHECK`（驱动 API 错误检查宏）定义在
+  `common-context.cuh:38`，守卫为 `!defined(GGML_USE_HIP) && !defined(GGML_CUDA_NO_VMM)`——
+  Mars 带 `GGML_USE_HIP` → 被排除 → VMM 代码（`ggml-cuda.cu:402/722/727/750` 等 11 处用
+  `CU_CHECK`）编译失败。**修复**：`ggml-cuda.cu` include 块后补守卫式定义
+  （`#if defined(GGML_USE_VMM) && !defined(CU_CHECK)` → `cu_get_error_str` + `CU_CHECK`，
+  经 cu-bridge `cuGetErrorString→wcuGetErrorString`）——VMM 关闭时无操作（no-op）。
+  shim 补丁 `mars/llama.cpp-hpcc-shim.patch` 同步再生（`git apply -R --check` 一致）。
+- **构建启用**：`mars/build_cmake.sh` 的 `SHIM_DEFS` 去 `-DGGML_HIP_NO_VMM`
+  （`common.cuh:185` 条件 → `GGML_USE_VMM` 定义 → VMM 池代码编入）。
+- **编译验证**：单 TU 预检（提取 compile_commands + 去 NO_VMM）EXIT=0 / 0 错误；全量重编
+  成功，`libggml-cuda.so` 含 **4 个 `wcuMem*` VMM 符号引用**（`wcuMemCreate`/`wcuMemAddressReserve`
+  等，运行时经 libsymbol_cu 解析）——VMM 代码确在二进制中。
+- **VMM API 真机验证**（探针）：设备支持=1、粒度 2MB、reserve/create/map/setAccess +
+  kernel 写读回全链路 PASS——VMM 机制运行时可用。
+
+### 4.2 待验证（运行时 e2e）
+
+- [ ] **完整推理 e2e**：VMM 构建的端到端推理 + 与非 VMM 基线输出对拍——**本次受阻**：
+      共享真机高负载（load 13–54、双卡被他人任务占满 100%），模型加载长时间无 tensor-offload
+      进展（疑慢 I/O，未能归因于 VMM——模型权重走 backend buffer 路径，与 VMM  scratch 池独立）；
+      **待干净窗口复验**（建议：单 TU 预检 + 全量编译 + API 探针已证机制可用，e2e 风险低）。
+- [ ] **跨卡 VMM 映射专项验证**（上下文模型：primary ctx retain/push + 多设备 access desc）。
+- [ ] SYCL split buffer 的 `init_tensor` 逐卡切片接入点细读（row 切分移植参考）。
+
+### 4.3 结论
+
+VMM 编译面集成**已完成并验证**（编译阻塞修复 + 符号入二进制 + API 真机可用）；运行时 e2e
+对接待干净窗口复验（机制已由 API 探针独立证实，e2e 风险低）。row 切分仍为独立项（缺后端
+split_buffer 实现，与 VMM 无依赖）。

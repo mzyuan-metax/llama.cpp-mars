@@ -347,9 +347,12 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   API OK; `llama-mars-doctor` reports ready; missing-SDK / missing-driver
   branches fail with clear messages.
 - v1.2.0 asset: `llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz`
-  (62165906 bytes, sha256 9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c;
-  rebuilt 2026-12-20 with CUDA graphs ON; previous graphs-OFF asset sha256
-  e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624, 62160194 bytes).
+  (62184061 bytes, sha256 52718266c5cd15440f0f2c5cef33d9bb39fbc9922bd599da2e131f1009cb4310;
+  rebuilt 2026-12-21 with multi-GPU support (NCCL->HCCL AllReduce; packaged libggml-cuda
+  NEEDED libhccl.so verified); previous graphs-ON asset sha256
+  9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c, 62165906 bytes;
+  before that graphs-OFF e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624,
+  62160194 bytes). Asset name unchanged, so `mars/install.sh` needs no update.
 
 ## Verification gates
 

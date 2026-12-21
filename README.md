@@ -44,7 +44,10 @@ bash mars/build_cmake.sh                          # CMake 全量构建（llama-c
 ## 验证
 
 ```bash
-test-backend-ops -b HPCC0 -b HPCC1 -b CPU
+# 逐后端单独跑(-b 为单值参数,多连用仅最后一个生效且被跳过设备计入通过——勿作门禁)
+test-backend-ops -b HPCC0
+test-backend-ops -b HPCC1
+test-backend-ops -b CPU
 ```
 
 测试条件：Mars GPU 真卡；后端算子测试全数通过；另以小模型 GPU vs CPU greedy 输出逐字节一致、llama-server OpenAI API 端到端生成 + llama-bench 为门禁；逐项测试数据见 [AGENTS.md](AGENTS.md)。
@@ -92,9 +95,33 @@ llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host <监听地址>
 llama-bench -m <模型.gguf>
 ```
 
+### 性能选项：CUDA graphs 与 MTP
+
+**CUDA graphs（默认启用，无需配置）**：构建默认 `GGML_CUDA_GRAPHS=ON`（上游默认），降低解码阶段内核发射开销。实测（llama-bench，-p 512 -n 128）：Qwen3.5-2B tg128 87.69→90.81 t/s（+3.6%）、Qwen4-35B-A3B tg128 31.16→33.38 t/s（+7.1%），pp512 持平，贪心输出与关闭时逐字节一致。关闭与调试：
+
+```bash
+GGML_CUDA_DISABLE_GRAPHS=1 llama-server -m <模型.gguf> -ngl 99   # 关闭 graphs
+GGML_CUDA_GRAPH_DEBUG=1 llama-cli -m <模型.gguf> -ngl 99 -v      # 调试（需 -v 才会透出 ggml DEBUG 日志）
+```
+
+**MTP（Multi-Token Prediction，投机解码）**：对带 MTP 权重的模型（如 Qwen4-35B-A3B，GGUF 内含 `blk.*.nextn.*` 张量）用 `--spec-type draft-mtp` 开启。自投机实现，无需独立 draft 模型文件（对目标模型建 MTP 上下文）；draft 长度用 `--draft N` 调整（默认 3）。实测 Qwen4-35B-A3B 生成 32.5→40.3 t/s（+24%）。不带 MTP 权重的模型不受影响。
+
+```bash
+# MTP 加速的 OpenAI 服务部署（与默认启用的 graphs 叠加生效）
+llama-server -m <模型目录>/Qwen4-35B-A3B-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8081 -c 8192 --spec-type draft-mtp
+
+# MTP 交互推理
+llama-cli -m <模型目录>/Qwen4-35B-A3B-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp --draft 3
+
+# 验证服务
+curl http://127.0.0.1:8081/health
+```
+
+注意：贪心解码下 MTP 输出可能与单步基线在近平错 token 处分歧（投机解码批量验证的浮点形状效应，固有行为、非缺陷）；本仓支持的 MTP 模型族清单与验证数据见 [AGENTS.md](AGENTS.md)。
+
 - Demo 案例：`llama-cli` 交互生成；`llama-server` OpenAI API 端到端
 - 模型：GGUF 模型；真卡验证 Qwen3.5-2B、Qwen4-35B-A3B（thinking 模型经 `chat_template_kwargs` 关闭思考，详见 AGENTS.md）；`llama-server -m` 需指向具体 .gguf 文件
-- 算子性能：llama-bench 实测（Qwen4-35B-A3B：pp512 约 1473 t/s、tg128 约 30.5 t/s）；量化管线（HF→f16→Q4_K_M）与逐项数据见 [AGENTS.md](AGENTS.md)
+- 算子性能：llama-bench 实测（Qwen4-35B-A3B：pp512 约 1473 t/s、tg128 约 30.5 t/s 为 graphs 关闭基线；graphs 启用后 tg128 约 33.4 t/s，见上「性能选项」）；量化管线（HF→f16→Q4_K_M）与逐项数据见 [AGENTS.md](AGENTS.md)
 
 ## Release 情况
 

@@ -1,6 +1,6 @@
 # llama.cpp-mars —— llama.cpp 移植 Mars HTHPCC
 
-把上游 llama.cpp 移植到 Mars GPU GPU（HTHPCC 软件栈，`/opt/hpcc` + `htcc`），
+把上游 llama.cpp 移植到 Mars GPU（HTHPCC 软件栈，`/opt/hpcc` + `htcc`），
 目标模型：**Qwen4-35B-A3B-GGUF**（Q4_K_M）。
 
 - 上游基线：**llama.cpp v1.2.0**（commit `7b923e60af99239b876f33c192b736623ab573cf`，2026-12-16）

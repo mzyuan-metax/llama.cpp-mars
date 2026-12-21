@@ -88,6 +88,7 @@ SHIM_INCS="-I$REPO/ggml/src/ggml-cuda/vendors/hpcc_include -I$HP/include -I$HP/i
 
 "$CMAKE" -S "$REPO" -B "$BUILD" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_MODULE_PATH="$REPO/mars/cmake" \
     -DCMAKE_CUDA_COMPILER="$TKIT/bin/nvcc" \
     -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++ \
     -DCMAKE_CUDA_ARCHITECTURES=80 \

@@ -147,10 +147,10 @@ index ca798e5..131d92b 100644
  #if defined(CDNA4) || defined(CDNA3)
 diff --git a/ggml/src/ggml-cuda/vendors/hpcc.h b/ggml/src/ggml-cuda/vendors/hpcc.h
 new file mode 100644
-index 0000000..e963912
+index 0000000..157fd9887471a3f89af98842906d812009279645
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/vendors/hpcc.h
-@@ -0,0 +1,147 @@
+@@ -0,0 +1,152 @@
 +#pragma once
 +
 +// Mars HTHPCC vendor compatibility header for llama.cpp ggml-cuda.
@@ -170,6 +170,11 @@ index 0000000..e963912
 +#include <cuda_fp16.h>
 +#include <cuda_fp8.h>
 +#include <cstdint>
++
++// GGML_USE_NCCL: cu-bridge 的 nccl.h shim（NCCL API -> HCCL），与 vendors/cuda.h 一致。
++#ifdef GGML_USE_NCCL
++#include <nccl.h>
++#endif // GGML_USE_NCCL
 +
 +// Mars 物理 wave 宽度为 64，线程掩码必须 64 位。
 +typedef uint64_t ggml_cuda_thread_mask_t;

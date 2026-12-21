@@ -399,6 +399,22 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 
 ## Known limitations
 
-- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU; no VMM/NCCL.
+- FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU; no VMM.
+  NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md);
+  VMM stays off, so `--split-mode row` is unavailable (backend split-buffer type missing).
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);
   see verification data below for measured behavior and the ExecUpdate fallback.
+
+## Multi-GPU communication (2026-12-21)
+
+- Upstream v1.2.0 ships the full two-GPU stack: `--split-mode {layer,row,tensor}`,
+  meta backend, `nccl -> internal (host-staged AllReduce) -> butterfly` chain, P2P copies.
+- Mars enablement (3 changes): `mars/cmake/FindNCCL.cmake` (resolves the cu-bridge
+  nccl.h shim + libnccl.so->libhccl.so), `mars/build_cmake.sh` CMAKE_MODULE_PATH,
+  `vendors/hpcc.h` nccl.h include under GGML_USE_NCCL (shim patch regenerated,
+  `git apply -R --check` clean). Details + oracle-free verification: mars/MULTI_GPU.md.
+- Verified on 2x Mars GPU (Qwen3.5-2B-BF16, greedy 32 tok): tensor and layer splits
+  byte-identical to single-GPU; HCCL init confirmed (HCCL INFO logs); both GPUs loaded
+  (ht-smi ~11.5GB each). llama-bench: tensor pp512 +48% vs 1 GPU (13105 vs 8856 t/s),
+  tg128 ~= 1 GPU (150 vs 153 t/s, latency-bound); HCCL vs internal host-staged AllReduce:
+  tg128 +17%, pp512 +15%. `--split-mode row` unsupported (VMM off).

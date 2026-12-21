@@ -119,6 +119,26 @@ curl http://127.0.0.1:8081/health
 
 注意：贪心解码下 MTP 输出可能与单步基线在近平错 token 处分歧（投机解码批量验证的浮点形状效应，固有行为、非缺陷）；本仓支持的 MTP 模型族清单与验证数据见 [AGENTS.md](AGENTS.md)。
 
+### 模型下载与量化档位
+
+llama.cpp-mars 使用 **GGUF 格式**模型：HF 上已有现成 GGUF 的模型（官方 `-GGUF` 仓或 unsloth/bartowski 等量化仓）**直接下载、无需转换**；只有 safetensors 权重的模型需经 `convert_hf_to_gguf.py` + `llama-quantize` 两步转换（流程见 [MODEL-GUIDE.md](MODEL-GUIDE.md)）。
+
+量化档位速查（体积为相对 f16 的近似比例）：
+
+| 档位 | 体积 | 质量 | 适用 |
+|---|---|---|---|
+| F16/BF16 | 100% | 无损 | 开发调试、精度对拍 |
+| Q8_0 | ~53% | ≈无损 | 显存充裕 |
+| Q6_K | ~41% | 近无损 | 高质量要求 |
+| **Q4_K_M** | **~30%** | **好（平衡点）** | **部署推荐默认** |
+| IQ4_XS | ~27% | 接近 Q4_K_M | 显存紧张（需 imatrix 版） |
+| Q3_K_M | ~24% | 可用（有损） | 显存很紧 |
+| Q2_K / IQ2_XXS | ~22% / ~16% | 明显下降 | 极限压缩兜底 |
+
+- **默认选 Q4_K_M**（端到端验证档位）；`-m` 必须指向具体 `.gguf` 文件（传目录不扫描）
+- KV cache 当前构建固定 f16（FA 仅 f16×f16）；MoE 模型可叠加 MTP 加速
+- 完整参考（194 架构支持判断、量化详解、转换命令、显存估算、FAQ）：[MODEL-GUIDE.md](MODEL-GUIDE.md)
+
 - Demo 案例：`llama-cli` 交互生成；`llama-server` OpenAI API 端到端
 - 模型：GGUF 模型；真卡验证 Qwen3.5-2B、Qwen4-35B-A3B（thinking 模型经 `chat_template_kwargs` 关闭思考，详见 AGENTS.md）；`llama-server -m` 需指向具体 .gguf 文件
 - 算子性能：llama-bench 实测（Qwen4-35B-A3B：pp512 约 1473 t/s、tg128 约 30.5 t/s 为 graphs 关闭基线；graphs 启用后 tg128 约 33.4 t/s，见上「性能选项」）；量化管线（HF→f16→Q4_K_M）与逐项数据见 [AGENTS.md](AGENTS.md)

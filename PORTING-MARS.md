@@ -1,12 +1,12 @@
 # llama.cpp-mars —— llama.cpp 移植 Mars HTHPCC
 
-把上游 llama.cpp 移植到 Mars X201 GPU（HTHPCC 软件栈，`/opt/hpcc` + `htcc`），
+把上游 llama.cpp 移植到 Mars GPU GPU（HTHPCC 软件栈，`/opt/hpcc` + `htcc`），
 目标模型：**Qwen4-35B-A3B-GGUF**（Q4_K_M）。
 
 - 上游基线：**llama.cpp v1.2.0**（commit `7b923e60af99239b876f33c192b736623ab573cf`，2026-12-16）
 - Qwen4 支持：v1.1.1 引入（`qwen4exp` 架构，PR #33626）；本树含 `src/models/qwen4exp.cpp`
   与 `models/templates/Qwen4-35B-A3B.jinja`，v1.2.0 为当前 latest stable。
-- 验证平台：Mars 真机 2× X201（64GB），HTHPCC SDK 3.10.2.6，htcc 1.0.0（clang 19），Ubuntu 22.04。
+- 验证平台：Mars 真机 2× Mars GPU（64GB），HTHPCC SDK 3.10.2.6，htcc 1.0.0（clang 19），Ubuntu 22.04。
 
 ## 方案：GGML_USE_HIP + GGML_USE_HPCC 双宏"模拟函数插件"（shim）
 
@@ -100,9 +100,9 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
 - 算子级 `test-backend-ops`：**47483 OK / 0 FAIL**，3/3 backends（HPCC0、HPCC1、CPU）。
   含 `MUL_MAT` 5831、`MUL_MAT_ID` 3212、`FLASH_ATTN_EXT` 9142、`GATED_DELTA_NET` 216、
   `SSM_SCAN` 112 全部通过。（注：该日志为两次运行拼接，单次为 23740/23740。）
-- 端到端 Qwen3-0.6B Q4_K_M（`gen_demo -ngl 999`）：29/29 层 offload 至 2× X201，
+- 端到端 Qwen3-0.6B Q4_K_M（`gen_demo -ngl 999`）：29/29 层 offload 至 2× Mars GPU，
   **144.6 tok/s**（CPU 基线 95–98 tok/s），贪心输出与 CPU 基线逐字一致。
-- 设备识别日志：`Device 0: Mars X201, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64`。
+- 设备识别日志：`Device 0: Mars GPU, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64`。
 
 ### 2026-12-19 复测（本仓库树 + 修正后的构建脚本）
 
@@ -122,10 +122,10 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
   `llama-quantize Q4_K_M`（33.6GB，104 秒，仅 2/912 张量走 fallback 量化）。
   注意：转换环境需 `export HPCC_PATH=/opt/hpcc`（mars torch 的 `_inductor.config.hpcc`
   由 `USE_HPCC=HPCC_PATH 非空` 门控，缺失会在张量改写时报 ImportError）。
-- **端到端推理成功**（`llama-cli -ngl 99`，2× X201）：Q4_K - Medium 加载，
+- **端到端推理成功**（`llama-cli -ngl 99`，2× Mars GPU）：Q4_K - Medium 加载，
   qwen4exp chat template + thinking 模式正常，prompt "The capital of France is"
   正确输出 "Paris."；**prefill 58.8 t/s，decode 29.7 t/s**。
-- `llama-bench`（`-ngl 99`，2× X201）：`qwen4exp 35B.A3B Q4_K - Medium`，
+- `llama-bench`（`-ngl 99`，2× Mars GPU）：`qwen4exp 35B.A3B Q4_K - Medium`，
   33.59 GiB / 56.38 B params，**pp512 = 1472.84 ± 2.02 t/s，tg128 = 30.54 ± 0.02 t/s**。
 
 ## Qwen4-35B-A3B 状态与后续工作

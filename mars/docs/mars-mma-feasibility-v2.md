@@ -2,7 +2,7 @@
 
 - 修订日期：2026-12-18（v1 同日）
 - 修订原因：v1 因内联 PTX `mma.sync` 编译失败而把成绩压在"关 MMA 保正确性"（综合 65%、性能 45%）。本次按大侠要求**以 MMA 跑为目标，重新深度探查平台**，直接实测了 Mars 自研矩阵指令（`__builtin_htc_mma_*`）的**形状可用性、数值正确性、fragment 布局、吞吐**，并与 llama.cpp 的 ROCm/MFMA 分支逐点对照。
-- 证据：真机 `10.10.104.13`（SDK 3.10.2.6，htcc 1.0.0 / clang 19，`--offload-arch native` = **htcore1000**，2×Mars X201 64GB）
+- 证据：真机 `<offline-real-card-machine>`（SDK 3.10.2.6，htcc 1.0.0 / clang 19，`--offload-arch native` = **htcore1000**，2×Mars GPU 64GB）
 - 新探针与日志：`probe/p8*`（`mars_mma_probe2.cpp`）、`probe/mars_mma_bench.cpp`、`probe/p_builtin_layout.cpp`、`probe/p_intrinsics.cpp`、`probe/mma_feature_matrix.cpp`，汇总日志 `probe/mma-probe-2026-12-18.log`
 
 ---
@@ -12,7 +12,7 @@
 | 目标 | v1 | **v2** | 依据 |
 |---|---:|---:|---|
 | 能力打通（Qwen4-35B-A3B Q4_K_M 正确跑出结果） | 75% | **≈ 88%** | f16/bf16/i8/tf32 MMA 全部实测可编译、数值 maxerr=0；布局与 AMD MFMA **逐元素一致**，ROCm 的 `AMD_MFMA_AVAILABLE` 分支可直接换内建复用 |
-| 性能可用（**使用 MMA**，有意义的 tok/s） | 45% | **≈ 72%** | X201 单卡实测：f16 **105 TFLOP/s**、bf16 **116 TFLOP/s**、i8 **216.6 TOPS**；短板是 htcore1000 无 16x16x32i8、无 `__dp4a` |
+| 性能可用（**使用 MMA**，有意义的 tok/s） | 45% | **≈ 72%** | Mars GPU 单卡实测：f16 **105 TFLOP/s**、bf16 **116 TFLOP/s**、i8 **216.6 TOPS**；短板是 htcore1000 无 16x16x32i8、无 `__dp4a` |
 | 零补丁/改宏直接编译 | <10% | **<10%** | 内联 PTX 仍被 htcc 后端硬拒（不变） |
 | **加权综合** | 65% | **≈ 78–80%** | 见 §3 |
 
@@ -36,7 +36,7 @@
 | 4 | 16×16×32 i8→i32 | `__builtin_htc_mma_16x16x32i8` | **FAIL** | 报 `needs target feature htcore1500\|…\|htcore2000`；htcore1000 不可用 |
 | 5 | 16×16×8 tf32→f32 | `precision::tf32` / `__builtin_htc_mma_16x16x8tf32` | **OK** | 非 Q4_K_M 必需 |
 
-> 注：`--offload-arch native` 实际解析为 **htcore1000**；强制 `htcore1500` 可编过但 X201 上无意义（指令非法），不作为选项。
+> 注：`--offload-arch native` 实际解析为 **htcore1000**；强制 `htcore1500` 可编过但 Mars GPU 上无意义（指令非法），不作为选项。
 
 ### 1.2 数值正确性（`mars_mma_probe2.cpp`）
 
@@ -51,7 +51,7 @@
 - 对照 AMD 公开硬件实测（MI350X，`harsh-nod/lark` 的 MFMA conformance）："A fragment holds `A[l%16, 4*(l/16)+u]`，B holds `B[4*(l/16)+u, l%16]`，C/D holds `[4*(l/16)+u, l%16]`" —— **与 Mars 完全一致**。
 - 结论：**A/B/D 三矩阵布局均与 AMD MFMA 同构**，llama.cpp 的 `tile<16,8,half2>` / `tile<16,16,int, J_MAJOR>` 布局定义可直接沿用。
 
-### 1.4 MMA 吞吐（`mars_mma_bench.cpp`，单卡 X201，208 blocks × 1 warp（64 线程），rep=500k × 4 独立累加器）
+### 1.4 MMA 吞吐（`mars_mma_bench.cpp`，单卡 Mars GPU，208 blocks × 1 warp（64 线程），rep=500k × 4 独立累加器）
 
 | 指令 | 实测 | 折算 |
 |---|---:|---|

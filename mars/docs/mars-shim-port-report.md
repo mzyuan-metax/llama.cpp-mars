@@ -1,9 +1,9 @@
 # llama.cpp 移植 Mars HTHPCC 实测报告（模拟函数插件 / Shim 方案）
 
 - 日期：2026-12-18
-- 目标平台：Mars X201 ×2（htcore1000），HTHPCC SDK 3.10.2.6，htcc 1.0.0（clang 19）
+- 目标平台：Mars GPU ×2（htcore1000），HTHPCC SDK 3.10.2.6，htcc 1.0.0（clang 19）
 - 源码基线：llama.cpp **v1.2.0**（commit `7b923e60`，本地目录 `llama.cpp/`）
-- 结论：**方案成立，且已闭环验证**——补丁仅 9 个文件 / 309 行（只动 `ggml/`，llama 库 227 个源文件 0 修改），真机完成全量编译链接、算子级验证 **47483/47483 通过**、真实模型端到端推理跑通（Qwen3-0.6B Q4_K_M，144.6 tok/s，29/29 层全部 offload 至 2 张 X201，贪心输出与 CPU 基线逐字一致）。
+- 结论：**方案成立，且已闭环验证**——补丁仅 9 个文件 / 309 行（只动 `ggml/`，llama 库 227 个源文件 0 修改），真机完成全量编译链接、算子级验证 **47483/47483 通过**、真实模型端到端推理跑通（Qwen3-0.6B Q4_K_M，144.6 tok/s，29/29 层全部 offload 至 2 张 Mars GPU，贪心输出与 CPU 基线逐字一致）。
 
 ---
 
@@ -14,7 +14,7 @@
 三个关键决策：
 
 1. **用 `GGML_USE_HIP` 激活 ROCm 路径**：CDNA/wave64 的 `#ifdef GGML_USE_HIP` 分支（warehouse tile<> 抽象、cdna mmq 配置、MMF、moe cache 等）全部复用。
-2. **用 `GGML_USE_HPCC` 做差异隔离**：把 HIP 专有的 DPP/swizzle 归约（`common-reduce.cuh`）、`v_dot2_f32_f16` inline asm（`common-math.cuh`）、`prefetch` asm（`internal-ops.cu`）、读全局函数指针的 `constexpr`（`mma.cuh`）以及 32×32 i8 MMA（X201 无对应 builtin）绕过，改走通用 `__shfl_xor_sync`（64 宽）与软件回退。
+2. **用 `GGML_USE_HPCC` 做差异隔离**：把 HIP 专有的 DPP/swizzle 归约（`common-reduce.cuh`）、`v_dot2_f32_f16` inline asm（`common-math.cuh`）、`prefetch` asm（`internal-ops.cu`）、读全局函数指针的 `constexpr`（`mma.cuh`）以及 32×32 i8 MMA（Mars GPU 无对应 builtin）绕过，改走通用 `__shfl_xor_sync`（64 宽）与软件回退。
 3. **编译期伪装 CDNA3、运行期伪装 CC_CDNA3**：`vendors/hpcc.h` 定义 `CDNA`/`CDNA3` 与 `__CUDA_ARCH__ 1300`；`ggml_cuda_init` 中把 `devices[id].cc` 强制置为 `GGML_CUDA_CC_CDNA3`（0x942）并设置 `smpbo = sharedMemPerBlockOptin`，于是 `amd_mfma_available`、`mmq get_config` 选 CDNA 配置、`mmf` 等全部自然落入 CDNA 分支。
 
 ### 1.1 内建映射（`vendors/hpcc.h`，约 180 行）
@@ -24,7 +24,7 @@
 | `__builtin_amdgcn_mfma_f32_16x16x16f16` | `__builtin_htc_mma_16x16x16f16(a,b,c)` |
 | `__builtin_amdgcn_mfma_f32_16x16x16bf16_1k` | `__builtin_htc_mma_16x16x16bf16(a,b,c)` |
 | `__builtin_amdgcn_mfma_i32_16x16x16i8` | `__builtin_htc_mma_16x16x16i8(a,b,c)` |
-| `__builtin_amdgcn_mfma_i32_16x16x32_i8` | 拆成 lo32 / hi32 两次 `htc_mma_16x16x16i8` 累加（X201 无 16x16x32 builtin） |
+| `__builtin_amdgcn_mfma_i32_16x16x32_i8` | 拆成 lo32 / hi32 两次 `htc_mma_16x16x16i8` 累加（Mars GPU 无 16x16x32 builtin） |
 | `__builtin_amdgcn_mfma_f32_16x16x8_xf32` | `__builtin_htc_mma_16x16x8tf32(a,b,c)` |
 | `__builtin_amdgcn_sdot4` / `sudot4` | 软件 `__dp4a`（`ext_vector_type(4) signed char` 逐字节乘加） |
 | `__builtin_amdgcn_alignbyte` | 移位 + 拼接软件实现 |
@@ -97,8 +97,8 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
 - 设备识别：
   ```
   ggml_cuda_init: found 2 HPCC devices (Total VRAM: 130240 MiB):
-    Device 0: Mars X201, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64, VRAM: 65120 MiB
-    Device 1: Mars X201, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64, VRAM: 65120 MiB
+    Device 0: Mars GPU, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64, VRAM: 65120 MiB
+    Device 1: Mars GPU, HPCC (CDNA3-compat 0x942), VMM: no, Wave Size: 64, VRAM: 65120 MiB
   ```
 - 分层：`load_tensors: offloaded 29/29 layers to GPU` — layer 0–14 → HPCC0（133.91 MiB），layer 15–28 → HPCC1（238.74 MiB），splits=3（含 1 个 host split）。
 - 输出（`-ngl 999`，prompt `The capital of France is`，n_predict 32，贪心）：
@@ -130,7 +130,7 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
 
 1. **交付形态**：当前为"源码补丁 + 手工构建脚本"；若需给团队复现，建议在 llama.cpp 的 CMake 中新增 `GGML_HPCC` 选项（`enable_language(HIP)` 不适用，用 `htcc` 作为自定义编译器语言），并补充 `ggml-hpcc` 预设；本机 Windows 无 SDK，CMake 配置需在真机验证。
 2. **大模型准备**：拿到 Qwen4-35B-A3B GGUF 后，按 3.2 同一流程验证，记录 prefill/decode 吞吐与显存占用。
-3. **可选优化**：把 `token_embd` 的 q6_K 量化缓冲在 HPCC 上支持（避免 CPU 回退）；如需更高吞吐，再评估 MMQ/MMF 在 X201 上的调参（tile 配置、wave64 occupancy）。
+3. **可选优化**：把 `token_embd` 的 q6_K 量化缓冲在 HPCC 上支持（避免 CPU 回退）；如需更高吞吐，再评估 MMQ/MMF 在 Mars GPU 上的调参（tile 配置、wave64 occupancy）。
 
 ---
 

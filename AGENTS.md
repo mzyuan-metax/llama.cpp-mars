@@ -360,14 +360,14 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
 2. Small-model GPU vs CPU greedy output byte-identical (separate stderr from stdout).
 3. Target model e2e via llama-server OpenAI API + llama-bench.
 
-Measured results (2026-12-19, 2x Mars X201):
+Measured results (2026-12-19, 2x Mars GPU):
 
 - test-backend-ops: 28015/28015 passed.
 - Qwen3.5-2B llama-server OpenAI API: OK (correct output with thinking disabled).
 - Qwen4-35B-A3B llama-server OpenAI API: OK, pp 59 / tg 29.4 t/s.
 - llama-bench (Qwen4-35B-A3B): pp512 1472.84 t/s, tg128 30.54 t/s.
 
-Measured results (2026-12-20, CUDA graphs ON build, 2x Mars X201):
+Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 
 - test-backend-ops per backend (graphs ON shipping build): HPCC0 23742/0, HPCC1 23742/0,
   CPU 28017/0 (0 failures each, exit 0).

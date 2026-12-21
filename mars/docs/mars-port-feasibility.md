@@ -1,9 +1,9 @@
 # llama.cpp → Mars HTHPCC 迁移可行性与准备工作评估
 
 - 评估日期：2026-12-18
-- 评估对象：llama.cpp v1.2.0（`qwen4exp` 图）+ Qwen4-35B-A3B-GGUF Q4_K_M，单卡/双卡 Mars X201 64GB
+- 评估对象：llama.cpp v1.2.0（`qwen4exp` 图）+ Qwen4-35B-A3B-GGUF Q4_K_M，单卡/双卡 Mars GPU 64GB
 - 参考基线：llama.cpp 的 ROCm/HIP 适配（见 `rocm-adaptation-report.md`）与 Mars cu-bridge 编译链（见 `research-report.md`）
-- 依据：**真机 `10.10.104.13` 实测探针**（2026-12-18，SDK 3.10.2.6，htcc 1.0.0 / clang 19），探针源码与结果在 `D:\WorkSpace\session-2026-12-18-llamacpp-mars\probe\`
+- 依据：**真机 `<offline-real-card-machine>` 实测探针**（2026-12-18，SDK 3.10.2.6，htcc 1.0.0 / clang 19），探针源码与结果在 `D:\WorkSpace\session-2026-12-18-llamacpp-mars\probe\`
 
 ---
 
@@ -29,7 +29,7 @@
 | P3 | 内联 PTX `mma.sync.aligned.m16n8k16...` | **失败**：`fatal error: error in backend: Broken function found, compilation aborted!`（clang 前端放过，LLVM 后端崩溃） | **硬阻断**：llama.cpp 的 NVIDIA `mma.cuh` 分支不可编译，必须排除 |
 | P4 | htcc 自带 MMA 能力 | 存在 `__builtin_htc_mma_16x16x16f16`、`_16x16x16bf16`、`_16x16x16i8`、`_16x16x32i8`、`_16x16x8tf32`、`_16x16x4f64`、`__builtin_htc_mov_shfl`、`__builtin_htc_bsm_bpermute`；头文件 `__clang_hpcc_mma_functions.h`（3163 行）实现 `hthpcc::wmma`（`nvcuda` 被宏映射为 `hthpcc`） | **Mars 有等价于 AMD MFMA/WMMA 的矩阵指令层**，可作为 `mma.cuh` 新分支的实现基础 |
 | P5 | `__has_builtin` 系列 | `__shfl_xor_sync`/`__ballot_sync`/`__popcll`/`__dp4a` 都是"设备函数"而非 builtin（定义在 `__clang_hpcc_device_functions.h` / `__clang_hpccc_math.h`，由 cu-bridge 头引入）；`__builtin_amdgcn_*` 全无（预期） | 需通过 `#include cuda_runtime.h` + `-I cu-bridge/include` 使用；不能照抄 `hip.h` 的 amdgcn 内建 |
-| P6 | 设备属性 | **`warpSize=64`、`mp=104`、`cc=10.0`、`sharedMemPerBlockOptin=65536`、name=`Mars X201`** | 与之前校准一致；`prop.major/minor` 可用作 CC 回退 |
+| P6 | 设备属性 | **`warpSize=64`、`mp=104`、`cc=10.0`、`sharedMemPerBlockOptin=65536`、name=`Mars GPU`** | 与之前校准一致；`prop.major/minor` 可用作 CC 回退 |
 | P7 | `hthpcc::wmma`（16×16×16 f16，全 1 矩阵，期望 16.0） | `<<<1,32>>>` **错误**（c[0]=357.3）；`<<<1,64>>>` **正确**（c[0]=16.0, c[255]=16.0） | WMMA 类 API **可用**，但 fragment 按**整波 64 线程**布局，32 线程是错的——这直接印证 `WARP_SIZE=32` 硬编码风险，也说明 `mma.cuh` 新分支必须按 64 lane 布局写 `tile::get_i/get_j` |
 | 编译参数 | 直编 `.cpp/.cu` 所需 flag | 需 `-I/opt/hpcc/tools/cu-bridge/include -I/opt/hpcc/include`，链接需 `-L/opt/hpcc/lib -lruntime_cu`；`cuda_runtime.h` 不会被默认搜索 | 构建准备必须落到 `$TKIT` 与链接参数上 |
 | 链接库 | `wcuda*` 符号归属 | `wcudaMalloc` 等符号在 **`/opt/hpcc/lib/libruntime_cu.so`**；`libhcruntime.so` 的 `NEEDED` 不含 `runtime_cu` | **修正既有配方**：`$TKIT/lib64/libcudart.so` 应指向 `libruntime_cu.so`（或同时 `-lruntime_cu`），否则只 `-lcudart→libhcruntime` 会留未解析符号 |
@@ -62,7 +62,7 @@
 | `mmq-config.cuh` | 新增 `hpcc` 家族返回表（初版可全部回退 `pascal-dp4a` 等价配置或直接关闭 MMQ，让 `MUL_MAT` 走 `mmvq`/`hcBLAS`）；`amd_mfma_available/amd_wmma_available` 等价谓词 `hpcc_mma_available(cc)` | — |
 | `ggml-cuda.cu` | `GGML_CUDA_CC_IS_HPCC`（`OFFSET_HPCC + cc`，用 `prop.major/minor` 兜底）；`supports_op` 对 `SLEEP` 返回 false；VMM 关；检查 `cudaLaunchCooperativeKernel` / `cudaHostRegister` / `cudaMemcpy2DAsync` 在 cu-bridge 的符号支持（P9） | P6 |
 | `gated-delta-net-mma.cu` / `fattn-mma-f16.cuh` / `mmf.cuh` | 需要把 `AMPERE_MMA_AVAILABLE || AMD_*_AVAILABLE` 的宏条件补上 `HPCC_MMA_AVAILABLE`（否则 `NO_DEVICE_CODE`）；或第一版全部关掉走标量回退 | gated_delta_net.cu:592-607 有回退分支 |
-| `fattn-tile.cuh` / `fattn.cu` | AMD 有独立 config 表与选核策略；Mars 初版用默认 NVIDIA 分支 + `warp_size=64`，需验证 `nwarps`/`ncols` 假设；后续再按 X201 调参 | — |
+| `fattn-tile.cuh` / `fattn.cu` | AMD 有独立 config 表与选核策略；Mars 初版用默认 NVIDIA 分支 + `warp_size=64`，需验证 `nwarps`/`ncols` 假设；后续再按 Mars GPU 调参 | — |
 
 **代码量估计**：新增/修改约 **600–1200 行**（`vendors/hpcc.h` ~150、`mma.cuh` 分支 ~200、`common.cuh` ~80、`ggml-cuda.cu` ~60、`mmq/fattn` 配置与条件 ~150–500），集中在 8–10 个文件。相对 ROCm 稳态 751 行的量级相当，但**调参部分（MMQ 家族表、fatnn 选核）是持续工作**。
 
@@ -74,7 +74,7 @@
 
 | 项 | 内容 | 状态 |
 |---|---|---|
-| 真机 | `10.10.104.13`，2×Mars X201 64GB，SDK 3.10.2.6，离线；`source /etc/profile.d/hpcc.sh`；用户 `test` 在 `video` 组 | ✅ 已可用 |
+| 真机 | `<offline-real-card-machine>`，2×Mars GPU 64GB，SDK 3.10.2.6，离线；`source /etc/profile.d/hpcc.sh`；用户 `test` 在 `video` 组 | ✅ 已可用 |
 | 工具 | **cmake 4.5.1**（Linux x86_64 tar.gz，67MB）+ **ninja 1.13.2**（可选，make 已有）；均需带入 | ⬜ 待带入 |
 | 源码 | llama.cpp v1.2.0 裁剪包（去 `.git`/`docs`/`models/*.gguf`，约 86MB → tar.gz 20–30MB） | ✅ 本地已有 |
 | `$TKIT` | 虚拟 CUDA Toolkit：`include`→`cu-bridge/include`；`lib64` 软链 **`libcudart.so/.so.11.0/.so.11.7.60`、`libcudart_static.a` → `$HPCC/lib/libruntime_cu.so`**（P2 修正：不要只链 `libhcruntime.so`）；`libcuda.so`→`libsymbol_cu.so`；`libcublas*`→`libhcblas*.so`；`libnccl`→`libhccl.so`；`libcurand`→`libhcrand.so`；`libcudnn`→`libhcdnn.so`；`bin/` 放 mock `a.out`/`conf.json`；`nvvm/libdevice/libdevice.bc` 空占位 | ⬜ 按修正后重搭 |

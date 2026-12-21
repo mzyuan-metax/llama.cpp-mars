@@ -118,15 +118,17 @@ SYCL 实现证实 row 切分是 per-tensor 逐卡独立切片 + AllReduce；VMM 
 
 ### 4.2 待验证（运行时 e2e）
 
-- [ ] **完整推理 e2e**：VMM 构建的端到端推理 + 与非 VMM 基线输出对拍——**本次受阻**：
-      共享真机高负载（load 13–54、双卡被他人任务占满 100%），模型加载长时间无 tensor-offload
-      进展（疑慢 I/O，未能归因于 VMM——模型权重走 backend buffer 路径，与 VMM  scratch 池独立）；
-      **待干净窗口复验**（建议：单 TU 预检 + 全量编译 + API 探针已证机制可用，e2e 风险低）。
-- [ ] **跨卡 VMM 映射专项验证**（上下文模型：primary ctx retain/push + 多设备 access desc）。
+- [x] **完整推理 e2e**（2026-12-21 干净窗口补验）：VMM 构建端到端推理
+      （Qwen3.5-2B-BF16，贪心 32 token，GPU 0）**DONE_RC=0**、143.1 t/s、零错误；
+      输出与非 VMM 基线**逐字节一致**（IDENTICAL_TO_BASELINE）——**VMM e2e 闭环通过**。
+- [x] **跨卡 VMM 映射专项验证**（2026-12-21）：primary ctx retain/push + 多设备 access desc
+      模型——设备0 物理页映射 VA、授予 device0+device1 双权限；**device1 kernel 写该 VA，
+      device0 侧 `cuMemcpyDtoH` 读回 0xCAFEBABE PASS**（RES/CREATE/MAP/ACCESS2DEV/KERNEL/D2H 全
+      rc=0）——**跨卡 VMM 数据通路完全可用**。
 - [ ] SYCL split buffer 的 `init_tensor` 逐卡切片接入点细读（row 切分移植参考）。
 
 ### 4.3 结论
 
-VMM 编译面集成**已完成并验证**（编译阻塞修复 + 符号入二进制 + API 真机可用）；运行时 e2e
-对接待干净窗口复验（机制已由 API 探针独立证实，e2e 风险低）。row 切分仍为独立项（缺后端
-split_buffer 实现，与 VMM 无依赖）。
+VMM 编译面集成**已完成并验证**（编译阻塞修复 + 符号入二进制）；运行时 **e2e 与跨卡映射
+均已在真机闭环通过**（输出逐字节一致 + 跨卡 kernel 写读回 PASS）——**VMM 全链路验证完成，
+可随下个 release asset 发布**。row 切分仍为独立项（缺后端 split_buffer 实现，与 VMM 无依赖）。

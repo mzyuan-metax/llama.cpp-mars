@@ -407,8 +407,9 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
   NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md).
   VMM: ENABLED since 2026-12-21 (see mars/VMM_RESEARCH.md) — the upstream `CU_CHECK` guard
   (`!GGML_USE_HIP`) excluded the Mars path, fixed in ggml-cuda.cu; compile-verified (wcuMem*
-  symbols in libggml-cuda.so) + VMM API verified on real card; full-inference e2e pending a
-  clean window (shared-machine contention blocked the run).
+  symbols in libggml-cuda.so) + VMM API verified on real card; full-inference e2e passed
+  (byte-identical to non-VMM baseline, 143.1 t/s, 0 errors) + cross-device VMM mapping verified
+  (device1 kernel writes device0 physical page, readback PASS) — 2026-12-21.
   `--split-mode row`: unavailable — the CUDA/HIP backend lacks `ggml_backend_split_buffer_type`
   (upstream gap; SYCL/Hexagon only). NOT a VMM issue: row split = per-device slices + AllReduce.
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);

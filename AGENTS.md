@@ -8,7 +8,7 @@ If `AGENTS.local.md` exists at the repository root, read it. It holds the user's
 
 ---
 
-> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6`。
+> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494；`main` 保持 `llama.cpp1.2.0-hpcc3.10.2.6` 基线）。
 
 ## Rules
 
@@ -273,12 +273,14 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
 
 ## Port approach
 
-- Baseline: upstream llama.cpp v1.2.0 (commit 7b923e60).
-- `GGML_USE_HIP + GGML_USE_HPCC` dual-macro vendor shim, 9 files / 309 lines, ggml/ only.
+- Baseline: upstream llama.cpp b13494 (commit 22089e2) on branch `v1.2.0.1`; previous
+  baseline v1.2.0 (commit 7b923e60) remains on `main`.
+- `GGML_USE_HIP + GGML_USE_HPCC` dual-macro vendor shim, 9 files / 334 lines, ggml/ only.
   - `ggml/src/ggml-cuda/vendors/hpcc.h`: AMD builtin/macro -> htcc mapping; compile-time
     `__CUDA_ARCH__` 1300, runtime `cc = GGML_CUDA_CC_CDNA3`, wave64.
-  - Patch original: `mars/llama.cpp-hpcc-shim.patch` (git apply to pristine v1.2.0).
-- llama library (src/, 227 files): 0 modifications.
+  - Patch original: `mars/llama.cpp-hpcc-shim.patch` (git apply to pristine b13494;
+    verified: pristine archive + patch == tree, byte-identical ggml/).
+- llama library (src/, 266 files): 0 modifications.
 
 ## Build
 
@@ -287,7 +289,8 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   cmake-generated headers `ggml-version.h` / `llama-version.h`.
 - CMake path: `mars/build_cmake.sh` (virtual CUDA toolkit + nvcc shim via cu-bridge).
   Produces llama-cli / llama-quantize / llama-bench / llama-perplexity / llama-server.
-- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC` (VMM on since 2026-12-21; see Known limitations),
+- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC -DGGML_HIP_NO_VMM` (VMM off by default on this
+  branch; see Known limitations),
   FA f16-f16 only,
   `-DLLAMA_ALL_WARNINGS=OFF -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++`,
   `-DGGML_CUDA_ARCHITECTURES=80`. Never set `CUCC_CMAKE_ENTRY=2`.
@@ -405,11 +408,13 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 
 - FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU.
   NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md).
-  VMM: ENABLED since 2026-12-21 (see mars/VMM_RESEARCH.md) — the upstream `CU_CHECK` guard
-  (`!GGML_USE_HIP`) excluded the Mars path, fixed in ggml-cuda.cu; compile-verified (wcuMem*
-  symbols in libggml-cuda.so) + VMM API verified on real card; full-inference e2e passed
-  (byte-identical to non-VMM baseline, 143.1 t/s, 0 errors) + cross-device VMM mapping verified
-  (device1 kernel writes device0 physical page, readback PASS) — 2026-12-21.
+  VMM: compiled in-tree (CU_CHECK fix; wcuMem* symbols verified) but OFF by default on this
+  branch — enabling it on baseline b13494 coincided with a host kernel-memory crisis under
+  test-backend-ops stress (2026-12-22: logind/journald watchdog kills, RCU OOM stalls, tbo
+  SIGKILLs; non-VMM runs of the same engine passed the full gate cleanly). On v1.2.0 VMM was
+  e2e-verified (byte-identical to baseline, 143.1 t/s) + cross-device mapping PASS (2026-12-21,
+  see mars/VMM_RESEARCH.md). To experiment: drop -DGGML_HIP_NO_VMM from SHIM_DEFS, then re-run
+  the full gate with /proc/meminfo slab monitoring before considering any default flip.
   `--split-mode row`: unavailable — the CUDA/HIP backend lacks `ggml_backend_split_buffer_type`
   (upstream gap; SYCL/Hexagon only). NOT a VMM issue: row split = per-device slices + AllReduce.
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);
@@ -429,3 +434,8 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
   tg128 ~= 1 GPU (150 vs 153 t/s, latency-bound); HCCL vs internal host-staged AllReduce:
   tg128 +17%, pp512 +15%. `--split-mode row` unsupported (backend lacks split_buffer_type,
   not a VMM issue).
+
+- Carried to baseline b13494 (branch v1.2.0.1): FindNCCL.cmake + CMAKE_MODULE_PATH + hpcc.h
+  nccl.h include re-applied; libggml-cuda.so NEEDED libhccl.so confirmed on the new build.
+  Single-GPU e2e and tensor-split re-verification on b13494: see Measured results
+  (2026-12-22) under Verification gates.

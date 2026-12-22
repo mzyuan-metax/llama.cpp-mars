@@ -22,7 +22,7 @@ Mars htcc 能力集上：
    `GGML_CUDA_CC_CDNA3`（0x942），`smpbo = sharedMemPerBlockOptin`，使 `amd_mfma_available`、
    mmq 配置选择等自然落入 CDNA 分支。
 
-### 补丁清单（`mars/llama.cpp-hpcc-shim.patch`，9 文件 / 309 行）
+### 补丁清单（`mars/llama.cpp-hpcc-shim.patch`，9 文件 / 334 行）
 
 | 文件 | 改动 |
 |---|---|
@@ -127,6 +127,24 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
   正确输出 "Paris."；**prefill 58.8 t/s，decode 29.7 t/s**。
 - `llama-bench`（`-ngl 99`，2× Mars GPU）：`qwen4exp 35B.A3B Q4_K - Medium`，
   33.59 GiB / 56.38 B params，**pp512 = 1472.84 ± 2.02 t/s，tg128 = 30.54 ± 0.02 t/s**。
+
+### 2026-12-22 v1.2.0.1：引擎基线 b13494（版本分支）
+
+- 基线由 v1.2.0（`7b923e60`）升级至 **b13494（`22089e2`）**，发布到版本分支 `v1.2.0.1`；
+  `main` 保持 v1.2.0 线（含 VMM 研究与多卡提交）。
+- 动因：单卡解码性能。同模型（Qwen3.5-2B Q4_K_M）同机 A/B：tg128 90.05 -> 110.92 t/s
+  （**+23.2%**），pp512 4827.52 -> 4852.90 t/s（持平）。
+- shim 补丁在 b13494 干净应用（9 文件零冲突）；补丁对 pristine b13494 再生（334 行），
+  双向验证：pristine 归档 + 补丁前向 == 树，逐字节一致。
+- VMM 修复（CU_CHECK 宏块）与多卡（hpcc.h nccl include、FindNCCL.cmake、CMAKE_MODULE_PATH）
+  随迁至新基线：wcuMem* 符号 x8、libggml-cuda.so NEEDED libhccl.so。
+- **VMM 默认关闭**：VMM 开启的 tbo 压力运行期间主机出现内核级资源危机（logind/journald
+  watchdog 被杀、RCU "OOM is now expected" 告警、tbo 进程相继 SIGKILL）；同引擎非 VMM
+  构建三轮 tbo 全过无异常。共享真机的默认配置不冒此风险——CU_CHECK 修复保留在树中，
+  单标志（-DGGML_HIP_NO_VMM）可重开实验（须先做 slab 监控的压力复验）。
+- build_cmake.sh 构建目标纳入 llama-server（修复 package.sh 长期要求其存在而脚本未构建
+  的文档-代码不一致）。
+- 真机门禁复验（tbo 三后端 / bench / e2e 对拍 / 多卡 tensor 对拍）：完成后补充。
 
 ## Qwen4-35B-A3B 状态与后续工作
 

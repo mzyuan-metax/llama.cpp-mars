@@ -5,7 +5,7 @@
 llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）。
-> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6` ——
+> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494）——
 > 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
 
 ## 特性
@@ -28,7 +28,8 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 | 分支 | 版本 | 特性要点 |
 |---|---|---|
-| `main` | 1.2.0 | 当前基线：hpcc 后端适配（vendor shim），真卡全链验证通过 |
+| `main` | 1.2.0 | v1.2.0 基线：hpcc 后端适配（vendor shim），真卡全链验证通过 |
+| `v1.2.0.1` | b13494 | 引擎基线升级：单卡解码 +23%，VMM + 多卡（NCCL-HCCL）移植；VMM 默认关闭（详见 AGENTS.md） |
 
 ## 编译
 
@@ -59,12 +60,12 @@ test-backend-ops -b CPU
 Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库）。安装脚本为 nvm 式一键安装：自动下载二进制包、生成带运行时检查的启动器、自动写入 `~/.bashrc` 配置 shell 环境；装完新开终端即可用一条命令部署启动模型：
 
 ```bash
-# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote；VERSION=v1.2.0 可指定版本）
+# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote；VERSION=v1.2.0.1 可指定版本）
 git clone <本仓 URL> llama.cpp-mars
 cd llama.cpp-mars && bash mars/install.sh
 
 # 离线机器：tarball 拷到目标机后本地安装（无需 git/网络）
-TARBALL=/path/to/llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
+TARBALL=/path/to/llama-cpp-mars-v1.2.0.1-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
 ```
 
 安装后新开终端（或 `source ~/.bashrc`；`RC=0` 跳过 shell 配置时需手动 `source <安装目录>/env.sh`），直接运行即可 —— 启动器会自动检查 HPCC SDK 与 Mars GPU 驱动是否安装，缺失会明确提示；只要驱动 + SDK 在位就能运行：

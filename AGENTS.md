@@ -408,8 +408,9 @@ Measured results (2026-12-22, branch v1.2.0.1, engine b13494, shipping build, 2x
 - Multi-GPU tensor split (-ngl 99 --split-mode tensor): both devices (HPCC0+HPCC1),
   sched graph splits=2, 25/25 layers offloaded, rc=0; output shares a long identical
   prefix with single-GPU then diverges at a late near-tie token (float-shape effect,
-  documented benign class). AllReduce transport (NCCL-HCCL vs internal) not distinguished
-  at INFO verbosity - follow-up item.
+  documented benign class). AllReduce transport CONFIRMED = NCCL-HCCL: a verbose tensor-split
+  run logs no "falling back to internal" warning (the Linux init chain tries nccl first and
+  only warns on failure), so the NCCL path is active on b13494.
 - b13494 flag change: `-no-cnv` is registered for the completion example only; scripted
   single-shot runs on llama-cli need `-st`/`--single-turn` (gates updated accordingly).
 - Shared-machine note: two host-level watchdog events (logind 14:50, journald 16:04) and
@@ -436,12 +437,14 @@ Measured results (2026-12-22, branch v1.2.0.1, engine b13494, shipping build, 2x
 - FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU.
   NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md).
   VMM: compiled in-tree (CU_CHECK fix; wcuMem* symbols verified) but OFF by default on this
-  branch — enabling it on baseline b13494 coincided with a host kernel-memory crisis under
-  test-backend-ops stress (2026-12-22: logind/journald watchdog kills, RCU OOM stalls, tbo
-  SIGKILLs; non-VMM runs of the same engine passed the full gate cleanly). On v1.2.0 VMM was
-  e2e-verified (byte-identical to baseline, 143.1 t/s) + cross-device mapping PASS (2026-12-21,
-  see mars/VMM_RESEARCH.md). To experiment: drop -DGGML_HIP_NO_VMM from SHIM_DEFS, then re-run
-  the full gate with /proc/meminfo slab monitoring before considering any default flip.
+  branch. Reason (2026-12-22 controlled re-test): a VMM-enabled test-backend-ops run
+  reproducibly aborts (SIGABRT) in top_k_argsort_cuda - wcudaMemcpy2DAsync returns "invalid
+  argument" on VMM-backed allocations (non-VMM build passes the same suite, 24537/0). A clean
+  monitored VMM run showed NO slab growth and NO host crisis, so the earlier host watchdog/RCU
+  events were coincidental/external, not VMM-induced. On v1.2.0 VMM was e2e-verified
+  (byte-identical, 143.1 t/s) + cross-device mapping PASS (2026-12-21, mars/VMM_RESEARCH.md).
+  To enable: needs cu-bridge memcpy2D VMM support or a workaround first; only then drop
+  -DGGML_HIP_NO_VMM from SHIM_DEFS, under slab monitoring.
   `--split-mode row`: unavailable — the CUDA/HIP backend lacks `ggml_backend_split_buffer_type`
   (upstream gap; SYCL/Hexagon only). NOT a VMM issue: row split = per-device slices + AllReduce.
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);

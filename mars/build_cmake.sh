@@ -83,7 +83,10 @@ export LD_LIBRARY_PATH=$HP/lib:$HP/ompi/lib:$HP/htgpu_llvm/lib:${LD_LIBRARY_PATH
 # NOTE: do NOT set CUCC_CMAKE_ENTRY=2 (mock mode would skip real .cu compiles)
 
 # ---- 4. configure ----
-SHIM_DEFS="-DGGML_USE_HIP -DGGML_USE_HPCC"
+# VMM off by default: enabling it on this baseline coincided with a host kernel-memory
+# crisis under test-backend-ops stress (2026-12-22). The CU_CHECK fix stays in-tree;
+# drop -DGGML_HIP_NO_VMM to re-enable only after a monitored stress re-run.
+SHIM_DEFS="-DGGML_USE_HIP -DGGML_USE_HPCC -DGGML_HIP_NO_VMM"
 SHIM_INCS="-I$REPO/ggml/src/ggml-cuda/vendors/hpcc_include -I$HP/include -I$HP/include/hcblas"
 
 "$CMAKE" -S "$REPO" -B "$BUILD" -G Ninja \

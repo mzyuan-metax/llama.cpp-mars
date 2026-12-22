@@ -74,12 +74,8 @@ sudo /opt/llamacpp-mars/uninstall.sh                      # 卸载（清单驱�
 **方式二：tar.gz 预编译包 + `mars/install.sh`**（nvm 式一键安装，写入 `~/.bashrc`）：
 
 ```bash
-# 联网机器：克隆本仓后运行（仓库地址自动取自 git remote；VERSION=v1.2.0 可指定版本）
-git clone <本仓 URL> llama.cpp-mars
-cd llama.cpp-mars && bash mars/install.sh
-
-# 离线机器：tarball 拷到目标机后本地安装（无需 git/网络）
-TARBALL=/path/to/llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
+git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
+cd llama.cpp-mars && bash mars/install.sh   # VERSION=v1.2.0 可指定版本
 ```
 
 两种装法装完新开终端（或 source 对应 env 脚本）即可直接运行下列命令；启动器/环境自动关联 SDK 与驱动，缺失会明确提示。
@@ -118,23 +114,21 @@ CUDA_VISIBLE_DEVICES=0,1 llama-server -m <模型.gguf> -ngl 99 --split-mode tens
 
 注意：`--split-mode row` 不可用（用 `tensor` 替代，功能等价；原因见 [mars/ROW_SPLIT_ANALYSIS.md](mars/ROW_SPLIT_ANALYSIS.md)）。
 
-### 性能选项：CUDA graphs 与 MTP
+### 性能选项
 
-**CUDA graphs（默认启用）**：降低解码阶段内核发射开销。实测（llama-bench，-p 512 -n 128）：Qwen3.5-2B tg128 87.69→90.81 t/s（+3.6%）、Qwen4-35B-A3B tg128 31.16→33.38 t/s（+7.1%），pp512 持平，贪心输出与关闭时逐字节一致。
-
-```bash
-GGML_CUDA_DISABLE_GRAPHS=1 llama-server -m <模型.gguf> -ngl 99   # 关闭 graphs
-GGML_CUDA_GRAPH_DEBUG=1 llama-cli -m <模型.gguf> -ngl 99 -v      # 调试（需 -v 才会透出 ggml DEBUG 日志）
-```
-
-**MTP 投机解码**：对带 MTP 权重的模型（如 Qwen4-35B-A3B，GGUF 内含 `blk.*.nextn.*` 张量）用 `--spec-type draft-mtp` 开启；自投机实现，无需独立 draft 模型；draft 长度 `--draft N`（默认 3）。实测 Qwen4-35B-A3B 生成 32.5→40.3 t/s（+24%）。不带 MTP 权重的模型不受影响。
+**CUDA graphs**（默认启用）：
 
 ```bash
-llama-server -m <模型目录>/Qwen4-35B-A3B-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8081 -c 8192 --spec-type draft-mtp
-llama-cli    -m <模型目录>/Qwen4-35B-A3B-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp --draft 3
+GGML_CUDA_DISABLE_GRAPHS=1 llama-server -m <模型.gguf> -ngl 99   # 关闭
+GGML_CUDA_GRAPH_DEBUG=1 llama-cli -m <模型.gguf> -ngl 99 -v      # 调试
 ```
 
-注意：贪心解码下 MTP 输出可能与单步基线在近平错 token 处分歧（投机解码批量验证的浮点形状效应，固有行为、非缺陷）；MTP 模型族清单与验证数据见 [AGENTS.md](AGENTS.md)。
+**MTP 投机解码**（`--spec-type draft-mtp`，draft 长度 `--draft N`，默认 3）：
+
+```bash
+llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8081 -c 8192 --spec-type draft-mtp
+llama-cli    -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp --draft 3
+```
 
 ### 常用参数速查
 

@@ -65,7 +65,23 @@ test-backend-ops -b CPU
 
 ## 运行
 
-### 一键部署（预编译包）
+### 一键部署（.run 自安装包，推荐）
+
+Release 提供 `.run` 自安装包（单文件，内嵌全部二进制与运行库）。**宿主机前置条件**：Mars GPU 驱动（`/opt/htdriver`）与 HPCC SDK（`/opt/hpcc`）已安装——满足即可安装使用：
+
+```bash
+# 安装（需 root；全部文件装入约定目录 /opt/llamacpp-mars，含卸载脚本）
+sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run
+
+# 卸载（清单驱动：移除安装目录 + 环境变量块，零残留）
+sudo /opt/llamacpp-mars/uninstall.sh
+```
+
+安装后新开终端（或 `source /etc/profile.d/llamacpp-mars.sh`）即可直接运行 `llama-server` / `llama-cli` 等。环境变量唯一写入 `/etc/profile.d/llamacpp-mars.sh` 的标记块（不改 `~/.bashrc`；卸载时删块，块空则删文件）。安装器 preflight 检查驱动与 SDK，缺失时给出引导（不自动安装系统组件）；已存在安装时拒绝覆盖（提示先卸载；`FORCE=1` 强制）。测试可用 `PREFIX=` / `PROFILE_D=` 覆盖到用户目录（无需 root）。
+
+**约定目录**：`/opt/llamacpp-mars` —— 安装后全部内容在此目录内：`bin/`（可执行）、`lib/`（全部运行库依赖，自包含，`ldd` 无缺失）、`env.sh`（环境变量入口）、`uninstall.sh`、`install-manifest.txt`（安装清单，卸载依据）、`install.log`、`.installed`（版本/SDK/校验和标记）。不向 `/opt/hpcc`、`/opt/htdriver`、`/usr/local`、`~/.bashrc` 等全局位置写入任何文件。
+
+### 一键部署（tar.gz 预编译包）
 
 Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库）。安装脚本为 nvm 式一键安装：自动下载二进制包、生成带运行时检查的启动器、自动写入 `~/.bashrc` 配置 shell 环境；装完新开终端即可用一条命令部署启动模型：
 
@@ -190,7 +206,7 @@ llama.cpp-mars 使用 **GGUF 格式**模型：HF 上已有现成 GGUF 的模型�
 
 ## Release 情况
 
-各版本以 tag 发布；Release 附预编译二进制包（linux-x86_64，配合 `mars/install.sh` 一键安装）；见 [Releases](../../releases) 页。
+各版本以 tag 发布；Release 附两种安装形态（linux-x86_64）：**`.run` 自安装包**（推荐，`sudo bash *.run` 装入约定目录 `/opt/llamacpp-mars`，含卸载脚本）与 **tar.gz 预编译包**（配合 `mars/install.sh` 一键安装）；见 [Releases](../../releases) 页。
 许可与引用：见 [LICENSE](LICENSE)（MIT License）。若对您的研究有帮助，请引用原始工作（见上游 [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) 仓库的引用说明）。
 
 ## Disclaimer / 免责声明

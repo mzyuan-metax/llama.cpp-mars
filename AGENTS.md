@@ -357,6 +357,51 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   before that graphs-OFF e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624,
   62160194 bytes). Asset name unchanged, so `mars/install.sh` needs no update.
 
+## .run self-extracting installer (2026-12-22)
+
+Implements the workspace binary-package convention (mars-hpcc-dev-overview,
+references/binary-package-install.md): clean install/uninstall, preflight,
+manifest, profile.d-only environment, self-contained, auditable.
+
+- `mars/pack.sh` (build machine, after `mars/package.sh`): wraps the release
+  tarball (bin/+lib/+VERSION) + generated `install.sh` / `uninstall.sh` /
+  `preflight.sh` into one self-extracting script via `tar -cJf` payload +
+  marker-line header (`__LLAMACPP_MARS_PAYLOAD__`, `tail -n +<line>`).
+  Output: `dist/llamacpp-mars-<version>-hpcc<SDK>-x86_64.run` (+ `.sha256`).
+  Heredoc caveat: generated scripts use unquoted heredocs expanded at pack
+  time — every runtime variable needs `\$` escaping (bit me three times:
+  `$SELF`, `$PREFIX` in install.log, env.sh nested-heredoc expansion; the
+  env.sh generation avoids nested heredocs entirely, echo-based).
+- .run header: extracts payload to a temp dir, execs install.sh. install.sh:
+  preflight (driver /opt/htdriver via ht-smi/lsmod mars; SDK /opt/hpcc
+  Version.txt — guidance only, never auto-installs) -> write-access checks
+  (root for /opt + /etc/profile.d, or PREFIX=/PROFILE_D= overrides for
+  testing) -> refuses clobbering an existing install (.installed present;
+  FORCE=1 overrides) -> unpacks to PREFIX (default /opt/llamacpp-mars) ->
+  writes env.sh (runtime-literal vars), the profile.d marker block, copies
+  uninstall.sh into the prefix, install-manifest.txt, .installed (version/
+  sdk/prefix/profile_d/timestamp/payload sha256), install.log -> smoke
+  (ldd self-containment with env + llama-cli --version).
+- Environment: ONLY `/etc/profile.d/llamacpp-mars.sh` marker block
+  (`# >>> llamacpp-mars (managed by /opt/llamacpp-mars/uninstall.sh) >>>`).
+  Never ~/.bashrc. Uninstall removes the block; deletes the file if the
+  block was its only (non-whitespace) content.
+- uninstall.sh (ships in the prefix): reads .installed + manifest (refuses
+  to guess if missing), removes the profile.d block, rm -rf the prefix,
+  verifies zero residue. Never touches driver/SDK/user data.
+- Convention directory: /opt/llamacpp-mars — bin/ lib/ env.sh uninstall.sh
+  install-manifest.txt install.log .installed. Nothing written to /opt/hpcc,
+  /opt/htdriver, /usr/local, ~/.bashrc.
+- Verified on the real machine (2026-12-22, test user dirs via PREFIX/
+  PROFILE_D overrides — no sudo available): install OK (preflight pass,
+  ldd no missing libs, llama-cli --version OK), artifacts complete,
+  uninstall zero residue (empty profile.d file deleted), reinstall
+  idempotent, refuse-on-existing works.
+- Install: `sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run`
+- Uninstall: `sudo /opt/llamacpp-mars/uninstall.sh`
+- v1.2.0 .run asset: `llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run`
+  (60479449 bytes, sha256 1513aec05af6eaf48bddf9395c6ae6d8dc030554d23a389fa1621878b2221f6e).
+
 ## Verification gates
 
 1. `test-backend-ops` per backend: `-b HPCC0`, `-b HPCC1`, `-b CPU` — each 0 failures.

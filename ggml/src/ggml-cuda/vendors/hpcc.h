@@ -18,11 +18,6 @@
 #include <cuda_fp8.h>
 #include <cstdint>
 
-// GGML_USE_NCCL: cu-bridge 的 nccl.h shim（NCCL API -> HCCL），与 vendors/cuda.h 一致。
-#ifdef GGML_USE_NCCL
-#include <nccl.h>
-#endif // GGML_USE_NCCL
-
 // Mars 物理 wave 宽度为 64，线程掩码必须 64 位。
 typedef uint64_t ggml_cuda_thread_mask_t;
 

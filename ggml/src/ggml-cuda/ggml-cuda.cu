@@ -98,6 +98,19 @@
 #include <nvml.h>
 #endif // !defined(GGML_USE_HIP) && !defined(GGML_USE_MUSA)
 
+// Mars HTHPCC: upstream defines CU_CHECK (driver-API error checking) only for
+// the non-HIP CUDA path (common-context.cuh guards it with !GGML_USE_HIP).
+// The Mars backend runs ggml-cuda with GGML_USE_HIP, so provide it here for
+// the VMM code path. Guarded: no-op when VMM is off or CU_CHECK exists.
+#if defined(GGML_USE_VMM) && !defined(CU_CHECK)
+static const char * cu_get_error_str(CUresult err) {
+    const char * err_str = nullptr;
+    cuGetErrorString(err, &err_str);
+    return err_str ? err_str : "unknown CUDA driver error";
+}
+#define CU_CHECK(err) CUDA_CHECK_GEN(err, CUDA_SUCCESS, cu_get_error_str)
+#endif
+
 static_assert(sizeof(half) == sizeof(ggml_fp16_t), "wrong fp16 size");
 
 #define GGML_LOG_WARN_ONCE(str) \

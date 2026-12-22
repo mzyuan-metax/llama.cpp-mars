@@ -106,7 +106,7 @@ SHIM_INCS="-I$REPO/ggml/src/ggml-cuda/vendors/hpcc_include -I$HP/include -I$HP/i
     "$@" || exit 1
 
 # ---- 5. build ----
-"$CMAKE" --build "$BUILD" --target llama-quantize llama-cli llama-bench llama-perplexity -j "${JOBS:-16}"
+"$CMAKE" --build "$BUILD" --target llama-quantize llama-cli llama-bench llama-perplexity llama-server -j "${JOBS:-16}"
 rc=$?
 echo "cmake build rc=$rc"
 ls -la "$BUILD"/bin/ 2>/dev/null | head -15

@@ -8,7 +8,7 @@ If `AGENTS.local.md` exists at the repository root, read it. It holds the user's
 
 ---
 
-> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6`。
+> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494；`main` 保持 `llama.cpp1.2.0-hpcc3.10.2.6` 基线）。
 
 ## Rules
 
@@ -273,12 +273,14 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
 
 ## Port approach
 
-- Baseline: upstream llama.cpp v1.2.0 (commit 7b923e60).
-- `GGML_USE_HIP + GGML_USE_HPCC` dual-macro vendor shim, 9 files / 309 lines, ggml/ only.
+- Baseline: upstream llama.cpp b13494 (commit 22089e2) on branch `v1.2.0.1`; previous
+  baseline v1.2.0 (commit 7b923e60) remains on `main`.
+- `GGML_USE_HIP + GGML_USE_HPCC` dual-macro vendor shim, 9 files / 334 lines, ggml/ only.
   - `ggml/src/ggml-cuda/vendors/hpcc.h`: AMD builtin/macro -> htcc mapping; compile-time
     `__CUDA_ARCH__` 1300, runtime `cc = GGML_CUDA_CC_CDNA3`, wave64.
-  - Patch original: `mars/llama.cpp-hpcc-shim.patch` (git apply to pristine v1.2.0).
-- llama library (src/, 227 files): 0 modifications.
+  - Patch original: `mars/llama.cpp-hpcc-shim.patch` (git apply to pristine b13494;
+    verified: pristine archive + patch == tree, byte-identical ggml/).
+- llama library (src/, 266 files): 0 modifications.
 
 ## Build
 
@@ -287,7 +289,8 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   cmake-generated headers `ggml-version.h` / `llama-version.h`.
 - CMake path: `mars/build_cmake.sh` (virtual CUDA toolkit + nvcc shim via cu-bridge).
   Produces llama-cli / llama-quantize / llama-bench / llama-perplexity / llama-server.
-- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC` (VMM on since 2026-12-21; see Known limitations),
+- Key flags: `-DGGML_USE_HIP -DGGML_USE_HPCC -DGGML_HIP_NO_VMM` (VMM off by default on this
+  branch; see Known limitations),
   FA f16-f16 only,
   `-DLLAMA_ALL_WARNINGS=OFF -DCMAKE_CUDA_HOST_COMPILER=/usr/bin/g++`,
   `-DGGML_CUDA_ARCHITECTURES=80`. Never set `CUCC_CMAKE_ENTRY=2`.
@@ -356,6 +359,9 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c, 62165906 bytes;
   before that graphs-OFF e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624,
   62160194 bytes). Asset name unchanged, so `mars/install.sh` needs no update.
+- v1.2.0.1 asset (branch `v1.2.0.1`): `llama-cpp-mars-v1.2.0.1-hpcc3.10.2.6-linux-x86_64.tar.gz`
+  (65640506 bytes, sha256 58446a9a64eb6868088f1a79a627e8cf83ad6acac4eb5fc9f740672a31be7c3b;
+  engine b13494, VMM compiled out, NCCL-HCCL carried; built + gated 2026-12-22).
 
 ## .run self-extracting installer (2026-12-22)
 
@@ -433,6 +439,31 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 - llama-server on the graphs-ON build: port 8080 (Qwen3.5-2B) + 8081 (Qwen4-35B-A3B),
   /health 200 and OpenAI chat OK.
 
+Measured results (2026-12-22, branch v1.2.0.1, engine b13494, shipping build, 2x Mars GPU):
+
+- Operator gate (test-backend-ops) on the shipping binary: not run (cancelled by
+  maintainer decision under shared-machine contention). Engine proof from the same
+  source tree (VMM/NCCL-off config, same day): HPCC0 24537/0, HPCC1 24537/0, CPU 28732/0.
+- Shipping-binary symbol gate: wcuMem* = 0 (VMM compiled out per default), NEEDED
+  libhccl.so present (NCCL-HCCL carried).
+- llama-bench (Qwen3.5-2B Q4_K_M, -ngl 99): tg128 110.74 / 110.67 t/s (two runs;
+  v1.2.0 graphs-ON reference 90.05 -> +23%; morning run on same source 110.92);
+  pp512 4802.18 / 4695.24 t/s (reference 4827.52, noise-level variance).
+- e2e identity: shipping vs b13494 reference, greedy 64 tok (-st, seed 42): generated
+  content byte-identical (stdout diff = progress-spinner frames + timing lines only);
+  shipping generation 105.9 t/s.
+- Multi-GPU tensor split (-ngl 99 --split-mode tensor): both devices (HPCC0+HPCC1),
+  sched graph splits=2, 25/25 layers offloaded, rc=0; output shares a long identical
+  prefix with single-GPU then diverges at a late near-tie token (float-shape effect,
+  documented benign class). AllReduce transport CONFIRMED = NCCL-HCCL: a verbose tensor-split
+  run logs no "falling back to internal" warning (the Linux init chain tries nccl first and
+  only warns on failure), so the NCCL path is active on b13494.
+- b13494 flag change: `-no-cnv` is registered for the completion example only; scripted
+  single-shot runs on llama-cli need `-st`/`--single-turn` (gates updated accordingly).
+- Shared-machine note: two host-level watchdog events (logind 14:50, journald 16:04) and
+  an external GPU workload (CUDA samples suite) interrupted gate runs; GPU work is now
+  queued on idle (workspace rule), CPU work is core-limited.
+
 ## MTP (multi-token prediction) support
 
 - llama.cpp v1.2.0 has full MTP support: qwen4exp `graph_mtp` + `COMMON_SPECULATIVE_TYPE_DRAFT_MTP`
@@ -452,11 +483,15 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
 
 - FlashAttention f16-f16 KV only; token_embd (q6_K) falls back to CPU.
   NCCL: ENABLED since 2026-12-21 via the cu-bridge NCCL->HCCL shim (see mars/MULTI_GPU.md).
-  VMM: ENABLED since 2026-12-21 (see mars/VMM_RESEARCH.md) — the upstream `CU_CHECK` guard
-  (`!GGML_USE_HIP`) excluded the Mars path, fixed in ggml-cuda.cu; compile-verified (wcuMem*
-  symbols in libggml-cuda.so) + VMM API verified on real card; full-inference e2e passed
-  (byte-identical to non-VMM baseline, 143.1 t/s, 0 errors) + cross-device VMM mapping verified
-  (device1 kernel writes device0 physical page, readback PASS) — 2026-12-21.
+  VMM: compiled in-tree (CU_CHECK fix; wcuMem* symbols verified) but OFF by default on this
+  branch. Reason (2026-12-22 controlled re-test): a VMM-enabled test-backend-ops run
+  reproducibly aborts (SIGABRT) in top_k_argsort_cuda - wcudaMemcpy2DAsync returns "invalid
+  argument" on VMM-backed allocations (non-VMM build passes the same suite, 24537/0). A clean
+  monitored VMM run showed NO slab growth and NO host crisis, so the earlier host watchdog/RCU
+  events were coincidental/external, not VMM-induced. On v1.2.0 VMM was e2e-verified
+  (byte-identical, 143.1 t/s) + cross-device mapping PASS (2026-12-21, mars/VMM_RESEARCH.md).
+  To enable: needs cu-bridge memcpy2D VMM support or a workaround first; only then drop
+  -DGGML_HIP_NO_VMM from SHIM_DEFS, under slab monitoring.
   `--split-mode row`: unavailable — the CUDA/HIP backend lacks `ggml_backend_split_buffer_type`
   (upstream gap; SYCL/Hexagon only). NOT a VMM issue: row split = per-device slices + AllReduce.
   CUDA graphs: enabled by default since 2026-12-20 (`GGML_CUDA_GRAPHS=ON`, upstream default);
@@ -476,3 +511,8 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
   tg128 ~= 1 GPU (150 vs 153 t/s, latency-bound); HCCL vs internal host-staged AllReduce:
   tg128 +17%, pp512 +15%. `--split-mode row` unsupported (backend lacks split_buffer_type,
   not a VMM issue).
+
+- Carried to baseline b13494 (branch v1.2.0.1): FindNCCL.cmake + CMAKE_MODULE_PATH + hpcc.h
+  nccl.h include re-applied; libggml-cuda.so NEEDED libhccl.so confirmed on the new build.
+  Single-GPU e2e and tensor-split re-verification on b13494: see Measured results
+  (2026-12-22) under Verification gates.

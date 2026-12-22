@@ -50,7 +50,7 @@ index 4e35ec4..ea79af1 100644
          x += ggml_hip_dpp_update<GGML_HIP_DPP_ROW_SHR_1, 0xf, false>(x);
          x += ggml_hip_dpp_update<GGML_HIP_DPP_ROW_SHR_2, 0xf, false>(x);
 diff --git a/ggml/src/ggml-cuda/common.cuh b/ggml/src/ggml-cuda/common.cuh
-index d021341..f34adae 100644
+index b589e1f..687b086 100644
 --- a/ggml/src/ggml-cuda/common.cuh
 +++ b/ggml/src/ggml-cuda/common.cuh
 @@ -11,7 +11,7 @@
@@ -83,7 +83,7 @@ index d021341..f34adae 100644
  #else
      return 32;
 diff --git a/ggml/src/ggml-cuda/ggml-cuda.cu b/ggml/src/ggml-cuda/ggml-cuda.cu
-index bb8bbac..ae8f947 100644
+index e57a2c3..9b6e1f0 100644
 --- a/ggml/src/ggml-cuda/ggml-cuda.cu
 +++ b/ggml/src/ggml-cuda/ggml-cuda.cu
 @@ -98,6 +98,19 @@
@@ -106,7 +106,7 @@ index bb8bbac..ae8f947 100644
  static_assert(sizeof(half) == sizeof(ggml_fp16_t), "wrong fp16 size");
  
  #define GGML_LOG_WARN_ONCE(str) \
-@@ -436,7 +449,16 @@
+@@ -436,7 +449,16 @@ static ggml_cuda_device_info ggml_cuda_init() {
          CUDA_CHECK(cudaDeviceGetAttribute(&supports_coop_launch, cudaDevAttrCooperativeLaunch, physical_id));
          info.devices[id].supports_cooperative_launch = !!supports_coop_launch;
  
@@ -125,10 +125,10 @@ index bb8bbac..ae8f947 100644
  
          info.devices[id].cc = ggml_cuda_parse_id(prop.gcnArchName);
 diff --git a/ggml/src/ggml-cuda/internal-ops.cu b/ggml/src/ggml-cuda/internal-ops.cu
-index 25e4573..c46eb4d 100644
+index 62ac0ce..1279c96 100644
 --- a/ggml/src/ggml-cuda/internal-ops.cu
 +++ b/ggml/src/ggml-cuda/internal-ops.cu
-@@ -236,7 +236,9 @@ static __global__ void cache_assign(
+@@ -247,7 +247,9 @@ static __global__ void cache_assign(
  
      // the kernels between two layers evict the lists from the caches, load them in parallel before the serial updates
      for (int i = 32*threadIdx.x; i < 4*st.n_slots + 2*st.n_class; i += 32*blockDim.x) {
@@ -139,7 +139,7 @@ index 25e4573..c46eb4d 100644
  
      for (int e = threadIdx.x; e < st.n_expert; e += blockDim.x) {
 diff --git a/ggml/src/ggml-cuda/mma.cuh b/ggml/src/ggml-cuda/mma.cuh
-index ca798e5..131d92b 100644
+index 6d285a6..5b0b58a 100644
 --- a/ggml/src/ggml-cuda/mma.cuh
 +++ b/ggml/src/ggml-cuda/mma.cuh
 @@ -681,7 +681,13 @@ namespace ggml_cuda_mma {
@@ -156,7 +156,7 @@ index ca798e5..131d92b 100644
          half2 x[ne] = {{0.0f, 0.0f}};
  
          static constexpr __device__ bool supported() {
-@@ -1489,7 +1495,7 @@ namespace ggml_cuda_mma {
+@@ -1491,7 +1497,7 @@ namespace ggml_cuda_mma {
  
      static __device__ __forceinline__ void mma(
              tile<32, 32, int> & D, const tile<32, 4, int> & A, const tile<32, 4, int> & B) {
@@ -167,7 +167,7 @@ index ca798e5..131d92b 100644
  #if defined(CDNA4) || defined(CDNA3)
 diff --git a/ggml/src/ggml-cuda/vendors/hpcc.h b/ggml/src/ggml-cuda/vendors/hpcc.h
 new file mode 100644
-index 0000000..157fd9887471a3f89af98842906d812009279645
+index 0000000..157fd98
 --- /dev/null
 +++ b/ggml/src/ggml-cuda/vendors/hpcc.h
 @@ -0,0 +1,152 @@

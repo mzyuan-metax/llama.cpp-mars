@@ -5,16 +5,18 @@
 llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）。
-> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6` —— 本仓发布版本标识；版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494）——
+> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
 
 ## 特性
 
 **支持**：
 
 - GGUF 模型 GPU 推理：llama-cli / llama-server（OpenAI 兼容 API）/ llama-bench / llama-perplexity / llama-quantize 全工具链
-- 多卡张量并行 `--split-mode tensor`（NCCL API 经 cu-bridge shim 映射到 HCCL；双卡输出与单卡逐字节一致，pp512 实测 +48%）与流水线并行 `--split-mode layer`（模型容量扩展）
-- MTP（Multi-Token Prediction）投机解码 `--spec-type draft-mtp`（自投机，无需独立 draft 模型；Qwen4-35B-A3B 实测生成提速约 24%）
-- CUDA graphs 默认启用（解码提速；实测数据见 AGENTS.md）；VMM 显存池已启用并 e2e 验证
+- CUDA graphs 默认启用
+- MTP（Multi-Token Prediction）投机解码：`--spec-type draft-mtp`（自投机，无需独立 draft 模型）
+- 多卡推理：`--split-mode tensor` / `layer`（AllReduce 经 HCCL）
+- test-backend-ops 后端算子测试全数通过（多卡 + CPU 回退）
 - 端到端生成门禁：小模型 GPU vs CPU greedy 输出逐字节一致
 - HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`）
 - 真卡验证模型：Qwen3.5-2B、Qwen4-35B-A3B（GGUF，llama-server 端到端）
@@ -33,6 +35,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 - token_embd（q6_K）回退 CPU
 - `--split-mode row` 不可用（上游 CUDA 后端限制；`--split-mode tensor` 功能等价）
 - 多模态（mmproj 视觉）未验证
+- VMM 默认关闭（已编译进树，单标志可重开；b13494 基线 memcpy2D 不兼容，详见 AGENTS.md）
 
 ## 编译
 

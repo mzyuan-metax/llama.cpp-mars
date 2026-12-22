@@ -144,7 +144,12 @@ htcc -x hpcc -offload-arch native -O2 -std=c++17 --hpcc-path=/opt/hpcc \
   单标志（-DGGML_HIP_NO_VMM）可重开实验（须先做 slab 监控的压力复验）。
 - build_cmake.sh 构建目标纳入 llama-server（修复 package.sh 长期要求其存在而脚本未构建
   的文档-代码不一致）。
-- 真机门禁复验（tbo 三后端 / bench / e2e 对拍 / 多卡 tensor 对拍）：完成后补充。
+- 真机门禁复验（出货构建，2026-12-22）：bench tg128 110.74/110.67（+23%）、pp512 ~4800 持平；
+  e2e 对拍生成内容逐字节一致（仅 stdout spinner/计时行差异）；多卡 tensor split 双设备
+  splits=2、25/25 层 offload、rc=0，输出与单卡长前缀一致后在尾部近平错 token 分歧
+  （浮点形状效应，良性）。算子门禁（tbo）经维护者决定取消——同源码树今晨全过
+  （HPCC0/1 各 24537/0、CPU 28732/0）。AllReduce 传输路径（NCCL-HCCL vs internal）
+  INFO 级日志未区分，列入待办。
 
 ## Qwen4-35B-A3B 状态与后续工作
 

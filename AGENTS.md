@@ -357,6 +357,9 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c, 62165906 bytes;
   before that graphs-OFF e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624,
   62160194 bytes). Asset name unchanged, so `mars/install.sh` needs no update.
+- v1.2.0.1 asset (branch `v1.2.0.1`): `llama-cpp-mars-v1.2.0.1-hpcc3.10.2.6-linux-x86_64.tar.gz`
+  (65640506 bytes, sha256 58446a9a64eb6868088f1a79a627e8cf83ad6acac4eb5fc9f740672a31be7c3b;
+  engine b13494, VMM compiled out, NCCL-HCCL carried; built + gated 2026-12-22).
 
 ## Verification gates
 
@@ -388,6 +391,30 @@ Measured results (2026-12-20, CUDA graphs ON build, 2x Mars GPU):
   GGML_CUDA_DISABLE_GRAPHS=1 disables.
 - llama-server on the graphs-ON build: port 8080 (Qwen3.5-2B) + 8081 (Qwen4-35B-A3B),
   /health 200 and OpenAI chat OK.
+
+Measured results (2026-12-22, branch v1.2.0.1, engine b13494, shipping build, 2x Mars GPU):
+
+- Operator gate (test-backend-ops) on the shipping binary: not run (cancelled by
+  maintainer decision under shared-machine contention). Engine proof from the same
+  source tree (VMM/NCCL-off config, same day): HPCC0 24537/0, HPCC1 24537/0, CPU 28732/0.
+- Shipping-binary symbol gate: wcuMem* = 0 (VMM compiled out per default), NEEDED
+  libhccl.so present (NCCL-HCCL carried).
+- llama-bench (Qwen3.5-2B Q4_K_M, -ngl 99): tg128 110.74 / 110.67 t/s (two runs;
+  v1.2.0 graphs-ON reference 90.05 -> +23%; morning run on same source 110.92);
+  pp512 4802.18 / 4695.24 t/s (reference 4827.52, noise-level variance).
+- e2e identity: shipping vs b13494 reference, greedy 64 tok (-st, seed 42): generated
+  content byte-identical (stdout diff = progress-spinner frames + timing lines only);
+  shipping generation 105.9 t/s.
+- Multi-GPU tensor split (-ngl 99 --split-mode tensor): both devices (HPCC0+HPCC1),
+  sched graph splits=2, 25/25 layers offloaded, rc=0; output shares a long identical
+  prefix with single-GPU then diverges at a late near-tie token (float-shape effect,
+  documented benign class). AllReduce transport (NCCL-HCCL vs internal) not distinguished
+  at INFO verbosity - follow-up item.
+- b13494 flag change: `-no-cnv` is registered for the completion example only; scripted
+  single-shot runs on llama-cli need `-st`/`--single-turn` (gates updated accordingly).
+- Shared-machine note: two host-level watchdog events (logind 14:50, journald 16:04) and
+  an external GPU workload (CUDA samples suite) interrupted gate runs; GPU work is now
+  queued on idle (workspace rule), CPU work is core-limited.
 
 ## MTP (multi-token prediction) support
 

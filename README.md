@@ -14,15 +14,26 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 - GGUF 模型 GPU 推理：llama-cli / llama-server（OpenAI 兼容 API）/ llama-bench / llama-perplexity / llama-quantize 全工具链
 - CUDA graphs 默认启用（解码提速，实测数据与细节见 AGENTS.md）
 - MTP（Multi-Token Prediction）投机解码：`--spec-type draft-mtp`（自投机，无需独立 draft 模型；Qwen4-35B-A3B 实测生成提速约 24%）
+- **多卡张量并行**：`--split-mode tensor`（NCCL API 经 cu-bridge shim 映射到 HCCL；双卡输出与单卡逐字节一致，pp512 实测 +48%）与 `--split-mode layer`（流水线，模型容量扩展）
+- **VMM 显存池**：已启用并 e2e 验证（输出与非 VMM 基线逐字节一致）
 - test-backend-ops 后端算子测试全数通过（多卡 + CPU 回退）
 - 端到端生成门禁：小模型 GPU vs CPU greedy 输出逐字节一致
 - HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`，Q4_K_M 等）
 - 真卡验证模型：Qwen3.5-2B、Qwen4-35B-A3B（GGUF，llama-server 端到端）
 
-**不支持 / 已知限制**：
+**覆盖率摘要**（细节与逐项清单见专项文件）：
+
+| 维度 | 覆盖率 | 专项文件 |
+|---|---|---|
+| 算子（GGML ops） | test-backend-ops **23742/23742**（HPCC0/HPCC1 各自全数通过）、CPU 28017/28017；推理路径全覆盖（GPU vs CPU greedy 逐字节一致佐证） | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) |
+| 命令参数 | **301 个长参数全部支持**（例外：`--split-mode row` 值不可用，用 `tensor` 替代） | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) · [mars/ROW_SPLIT_ANALYSIS.md](mars/ROW_SPLIT_ANALYSIS.md) |
+| API（llama-server） | OpenAI 兼容端点全支持（上游零改动；`/health` + `/v1/chat/completions` 真卡端到端验证）；多模态（mmproj）未验证 | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) |
+
+**不支持 / 已知限制**（完整清单见 [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md)）：
 - FlashAttention 仅支持 f16-f16 KV
 - token_embd（q6_K）回退 CPU
-- 无 VMM / NCCL 支持(CUDA graphs 已启用,实测数据与细节见 AGENTS.md)
+- `--split-mode row` 不可用（上游 CUDA 后端限制；`--split-mode tensor` 功能等价）
+- 多模态（mmproj 视觉）未验证
 
 **分支与版本特性**：
 
@@ -94,6 +105,40 @@ llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host <监听地址>
 # 性能基准
 llama-bench -m <模型.gguf>
 ```
+
+### 多卡部署（双卡实测验证）
+
+```bash
+# 张量并行（推荐：计算并行，pp512 实测 +48%；双卡输出与单卡逐字节一致）
+CUDA_VISIBLE_DEVICES=0,1 llama-server -m <模型目录>/<Model>-Q4_K_M.gguf \
+  -ngl 99 --split-mode tensor --host 0.0.0.0 --port 8080 -c 4096
+
+# 流水线并行（模型容量扩展；单请求延迟不降）
+CUDA_VISIBLE_DEVICES=0,1 llama-cli -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --split-mode layer
+
+# 显存不均衡切分（按各卡剩余显存比例）
+CUDA_VISIBLE_DEVICES=0,1 llama-server -m <模型.gguf> -ngl 99 --split-mode tensor --tensor-split 3,5
+```
+
+注意：`--split-mode row` 不可用（用 `tensor` 替代，功能等价；原因见 [mars/ROW_SPLIT_ANALYSIS.md](mars/ROW_SPLIT_ANALYSIS.md)）。
+
+### 常用参数速查
+
+| 参数 | 说明 |
+|---|---|
+| `-m <file.gguf>` | 模型文件（必须指向具体 .gguf，不扫描目录） |
+| `-ngl 99` | 全部层 offload 到 GPU |
+| `-c <N>` | 上下文长度 |
+| `--host / --port` | 服务监听地址 / 端口 |
+| `--split-mode {layer,tensor}` | 多卡切分（`row` 不可用）；配合 `--tensor-split N0,N1` 按比例分显存 |
+| `--spec-type draft-mtp` / `--draft N` | MTP 投机解码 / draft 长度（默认 3） |
+| `--temp 0` | 贪心解码（对拍/复现实验用） |
+| `-st` / `--no-display-prompt` | 单轮输出 / 不回显 prompt（脚本化调用） |
+| `chat_template_kwargs: {"enable_thinking": false}` | thinking 模型关闭思考（API 请求体） |
+| `GGML_CUDA_DISABLE_GRAPHS=1` | 环境变量：关闭 CUDA graphs（默认启用） |
+| `GGML_CUDA_ALLREDUCE={nccl,internal}` | 环境变量：多卡 AllReduce 策略（默认 nccl→HCCL；internal=host 暂存回退） |
+
+完整参数表（301 个）以 `llama-cli --help` / `llama-server --help` 为准；不支持项见 [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md)。
 
 ### 性能选项：CUDA graphs 与 MTP
 

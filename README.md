@@ -12,8 +12,9 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 **支持**：
 - GGUF 模型 GPU 推理：llama-cli / llama-server（OpenAI 兼容 API）/ llama-bench / llama-perplexity / llama-quantize 全工具链
-- CUDA graphs 默认启用（解码提速，实测数据与细节见 AGENTS.md）
-- MTP（Multi-Token Prediction）投机解码：`--spec-type draft-mtp`（自投机，无需独立 draft 模型；Qwen4-35B-A3B 实测生成提速约 24%）
+- CUDA graphs 默认启用
+- MTP（Multi-Token Prediction）投机解码：`--spec-type draft-mtp`（自投机，无需独立 draft 模型）
+- 多卡推理：`--split-mode tensor` / `layer`（AllReduce 经 HCCL）
 - test-backend-ops 后端算子测试全数通过（多卡 + CPU 回退）
 - 端到端生成门禁：小模型 GPU vs CPU greedy 输出逐字节一致
 - HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`，Q4_K_M 等）
@@ -22,14 +23,14 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 **不支持 / 已知限制**：
 - FlashAttention 仅支持 f16-f16 KV
 - token_embd（q6_K）回退 CPU
-- 无 VMM / NCCL 支持(CUDA graphs 已启用,实测数据与细节见 AGENTS.md)
+- VMM 默认关闭（已编译进树，单标志可重开）
 
 **分支与版本特性**：
 
 | 分支 | 版本 | 特性要点 |
 |---|---|---|
 | `main` | 1.2.0 | v1.2.0 基线：hpcc 后端适配（vendor shim），真卡全链验证通过 |
-| `v1.2.0.1` | b13494 | 引擎基线升级：单卡解码 +23%，VMM + 多卡（NCCL-HCCL）移植；VMM 默认关闭（详见 AGENTS.md） |
+| `v1.2.0.1` | b13494 | 引擎基线升级；多卡（NCCL-HCCL）；VMM 默认关闭 |
 
 ## 编译
 
@@ -60,12 +61,9 @@ test-backend-ops -b CPU
 Release 提供预编译二进制包 `llama-cpp-mars-v<版本>-hpcc<SDK>-linux-x86_64.tar.gz`（llama-cli / llama-server / llama-bench / llama-perplexity / llama-quantize 与全部运行库）。安装脚本为 nvm 式一键安装：自动下载二进制包、生成带运行时检查的启动器、自动写入 `~/.bashrc` 配置 shell 环境；装完新开终端即可用一条命令部署启动模型：
 
 ```bash
-# 联网机器：克隆本仓后运行安装脚本（仓库地址自动取自 git remote；VERSION=v1.2.0.1 可指定版本）
-git clone <本仓 URL> llama.cpp-mars
+# 联网机器：克隆本仓后运行安装脚本（VERSION 可指定版本）
+git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
 cd llama.cpp-mars && bash mars/install.sh
-
-# 离线机器：tarball 拷到目标机后本地安装（无需 git/网络）
-TARBALL=/path/to/llama-cpp-mars-v1.2.0.1-hpcc3.10.2.6-linux-x86_64.tar.gz bash mars/install.sh
 ```
 
 安装后新开终端（或 `source ~/.bashrc`；`RC=0` 跳过 shell 配置时需手动 `source <安装目录>/env.sh`），直接运行即可 —— 启动器会自动检查 HPCC SDK 与 Mars GPU 驱动是否安装，缺失会明确提示；只要驱动 + SDK 在位就能运行：

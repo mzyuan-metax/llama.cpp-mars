@@ -92,7 +92,7 @@ test-backend-ops -b CPU
 **方式一：`.run` 自安装包（推荐）**——单文件，内嵌全部二进制与运行库。宿主机前置条件：Mars GPU 驱动（`/opt/htdriver`）与 HPCC SDK（`/opt/hpcc`）已安装（安装器 preflight 检查，缺失时给出引导，不自动安装系统组件）：
 
 ```bash
-sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run   # 安装（需 root）
+sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run   # 安装（需 root）
 sudo /opt/llamacpp-mars/uninstall.sh                      # 卸载（清单驱动，零残留）
 ```
 

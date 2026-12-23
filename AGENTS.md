@@ -8,7 +8,7 @@ If `AGENTS.local.md` exists at the repository root, read it. It holds the user's
 
 ---
 
-> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494；`main` 保持 `llama.cpp1.2.0-hpcc3.10.2.6` 基线）。
+> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（已合并入 `main`；引擎基线 b13494，tag `v1.2.0.1+hpcc3.10.2.6`）。
 
 ## Rules
 
@@ -273,8 +273,8 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
 
 ## Port approach
 
-- Baseline: upstream llama.cpp b13494 (commit 22089e2) on branch `v1.2.0.1`; previous
-  baseline v1.2.0 (commit 7b923e60) remains on `main`.
+- Baseline: upstream llama.cpp b13494 (commit 22089e2); `main` merged `v1.2.0.1` on
+  2026-12-22 (previous baseline v1.2.0 = commit 7b923e60).
 - `GGML_USE_HIP + GGML_USE_HPCC` dual-macro vendor shim, 9 files / 334 lines, ggml/ only.
   - `ggml/src/ggml-cuda/vendors/hpcc.h`: AMD builtin/macro -> htcc mapping; compile-time
     `__CUDA_ARCH__` 1300, runtime `cc = GGML_CUDA_CC_CDNA3`, wave64.
@@ -407,6 +407,11 @@ manifest, profile.d-only environment, self-contained, auditable.
 - Uninstall: `sudo /opt/llamacpp-mars/uninstall.sh`
 - v1.2.0 .run asset: `llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run`
   (60479449 bytes, sha256 1513aec05af6eaf48bddf9395c6ae6d8dc030554d23a389fa1621878b2221f6e).
+- v1.2.0.1 .run asset: `llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run`
+  (63827617 bytes, sha256 73524fc479a290c965faf5bcb87329e097a4f0f1a725abd94682874d43391cc0;
+  built from the v1.2.0.1 release tarball with mars/pack.sh, install/uninstall verified on
+  the real machine 2026-12-23 — preflight pass, ldd self-contained, llama-cli --version OK,
+  zero-residue uninstall).
 
 ## Verification gates
 

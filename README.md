@@ -5,8 +5,15 @@
 llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）。
-> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494）——
-> 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
+
+### 版本
+
+| 分支 | 版本 | 特性要点 |
+|---|---|---|
+| `main` | 1.2.0.1 | 引擎基线 b13494；VMM 默认关闭；多卡 tensor/layer + MTP + CUDA graphs |
+| `v1.2.0.1` | 1.2.0.1 | 版本分支 |
+
+> 版本线与发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本（SDK 版本仅以安装包名 / `HTHPCC SDK ≥` 约束形式出现，§5.2 例外）。
 
 ## 特性
 
@@ -21,14 +28,6 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 - HF → GGUF 转换与量化管线（`convert_hf_to_gguf.py` + `llama-quantize`）
 - 真卡验证模型：Qwen3.5-2B、Qwen4-35B-A3B（GGUF，llama-server 端到端）
 
-**覆盖率摘要**（逐项清单见专项文件）：
-
-| 维度 | 覆盖率 | 专项文件 |
-|---|---|---|
-| 算子（GGML ops） | test-backend-ops **23742/23742**（HPCC0/HPCC1 各自全数通过）、CPU 28017/28017；GPU vs CPU greedy 逐字节一致佐证推理路径 | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) |
-| 命令参数 | **301 个长参数全部支持**（例外：`--split-mode row` 值不可用，用 `tensor` 替代） | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) · [mars/ROW_SPLIT_ANALYSIS.md](mars/ROW_SPLIT_ANALYSIS.md) |
-| API（llama-server） | OpenAI 兼容端点全支持（上游零改动；`/health` + `/v1/chat/completions` 真卡端到端验证）；多模态（mmproj）未验证 | [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md) |
-
 **不支持 / 已知限制**（完整清单见 [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md)）：
 
 - FlashAttention 仅支持 f16-f16 KV
@@ -37,9 +36,36 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 - 多模态（mmproj 视觉）未验证
 - VMM 默认关闭（已编译进树，单标志可重开；b13494 基线 memcpy2D 不兼容，详见 AGENTS.md）
 
+## 功能
+
+**功能能力**：GGUF 模型 GPU/CPU 推理（llama-cli 交互）、OpenAI 兼容 HTTP 服务（llama-server）、性能基准（llama-bench）、困惑度评估（llama-perplexity）、模型量化（llama-quantize）、HF→GGUF 转换管线；支持单卡 / 多卡（张量并行 / 流水线并行）部署与 MTP 投机解码加速。
+
+**测试覆盖**（项目有什么测什么；逐项清单见 `mars/reports/`）：
+
+| 覆盖类别 | 覆盖率 | 清单 |
+|---|---|---|
+| 算子（GGML ops） | **23742/23742**（HPCC0/HPCC1 各自全数通过；CPU 28017/28017） | [ops-coverage.md](mars/reports/ops-coverage.md) |
+| 命令行参数 | **300/301**（`--split-mode row` 值不可用） | [cli-coverage.md](mars/reports/cli-coverage.md) |
+| 服务 API 接口（llama-server） | OpenAI 兼容端点全支持；多模态未验证 | [service-api-coverage.md](mars/reports/service-api-coverage.md) |
+
+> GPU vs CPU greedy 逐字节一致佐证推理路径；不支持项与原因见各清单文件与 [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md)。
+
+## 提示词
+
+复制以下提示词给 AI agent，完成环境检测 → 下载源码 → 编译 → 安装 → 运行 Demo（完整版见 [mars/PROMPT.md](mars/PROMPT.md)）：
+
+```text
+你将在一台真实 Linux 机器上安装并运行 llama.cpp-mars（Mars HTHPCC 移植版）。请按顺序完成并在每步后报告结果；任一步失败即停止并说明原因：
+1. 检测运行环境：Mars GPU 驱动（/opt/htdriver，用 ht-smi 验证）与 HPCC SDK（/opt/hpcc）是否在位；缺失时给出安装引导（驱动/SDK 为系统级组件，不要自动安装）。
+2. 下载源码：git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
+3. 编译：bash mars/build.sh && bash mars/build_cmake.sh（CMake 路径，需 cmake/ninja）；或手工 htcc 路径 bash mars/build.sh && bash mars/build_llama.sh。
+4. 安装：优先 .run 自安装包（sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run，装入 /opt/llamacpp-mars）；或 bash mars/install.sh。
+5. 运行 Demo：llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8080，再 curl http://127.0.0.1:8080/health 验证。
+```
+
 ## 编译
 
-前置条件：HPCC SDK 与 cu-bridge 编译器包装环境（完整环境设置见 AGENTS.md）；CMake 路径另需 cmake/ninja。
+前置条件：HPCC SDK 与 cu-bridge 编译器包装环境（依赖与环境要求见下方 Requirements 节；完整环境与包装目录见 AGENTS.md）；CMake 路径另需 cmake/ninja。
 
 ```bash
 bash mars/build.sh && bash mars/build_llama.sh   # 手工 htcc 路径（ggml + llama 库，无需 cmake）
@@ -59,7 +85,7 @@ test-backend-ops -b CPU
 
 测试条件：Mars GPU 真卡；后端算子测试全数通过；另以小模型 GPU vs CPU greedy 输出逐字节一致、llama-server OpenAI API 端到端生成 + llama-bench 为门禁；逐项测试数据见 [AGENTS.md](AGENTS.md)。
 
-## 运行
+## 运行（Demo）
 
 ### 安装
 
@@ -168,6 +194,20 @@ llama-cli    -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp
 - **默认选 Q4_K_M**（端到端验证档位）
 - KV cache 当前构建固定 f16（FA 仅 f16×f16）；MoE 模型可叠加 MTP 加速
 - 完整参考（194 架构支持判断、量化详解、转换命令、显存估算、FAQ）：[MODEL-GUIDE.md](MODEL-GUIDE.md)
+
+## Requirements
+
+**硬件**：Mars GPU（真卡；多卡部署需 2 卡）。
+
+**软件门槛**：HTHPCC SDK ≥ 3.10.2.6（`/opt/hpcc`，`source /etc/profile.d/hpcc.sh`）；Mars GPU 驱动（`/opt/htdriver`，`ht-smi` 验证）。`.run` 安装器 preflight 检查此两项，缺失时给出引导（不自动安装系统组件）。
+
+**构建依赖**（源码编译）：cmake / ninja（可经 pip venv 安装）、gcc/g++（host 编译器）；完整环境见 [AGENTS.md](AGENTS.md)。
+
+**运行时依赖**：随 `.run` / tar.gz 包自带（`lib/` 自包含全部共享库），无需单独安装系统库。
+
+依赖文件：[mars/DEPS.md](mars/DEPS.md)（C++ 项目口径：依赖 + 版本 + 说明）。
+
+> 本项目为 C++ 工程，无 Python 依赖清单；构建依赖为 SDK + 工具链（系统级），运行库随包自带，故未设独立依赖安装脚本（构建环境搭建见 AGENTS.md）。
 
 ## Release 情况
 

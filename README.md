@@ -1,6 +1,6 @@
 # llama.cpp-mars
 
-## 概述
+## 1. 概述
 
 llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
@@ -15,7 +15,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 > 版本线与发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本（SDK 版本仅以安装包名 / `HTHPCC SDK ≥` 约束形式出现，§5.2 例外）。
 
-## 特性
+## 2. 特性
 
 **支持**：
 
@@ -36,7 +36,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 - 多模态（mmproj 视觉）未验证
 - VMM 默认关闭（已编译进树，单标志可重开；b13494 基线 memcpy2D 不兼容，详见 AGENTS.md）
 
-## 功能
+## 3. 功能
 
 **功能能力**：GGUF 模型 GPU/CPU 推理（llama-cli 交互）、OpenAI 兼容 HTTP 服务（llama-server）、性能基准（llama-bench）、困惑度评估（llama-perplexity）、模型量化（llama-quantize）、HF→GGUF 转换管线；支持单卡 / 多卡（张量并行 / 流水线并行）部署与 MTP 投机解码加速。
 
@@ -50,20 +50,13 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 > GPU vs CPU greedy 逐字节一致佐证推理路径；不支持项与原因见各清单文件与 [mars/UNSUPPORTED.md](mars/UNSUPPORTED.md)。
 
-## 提示词
+## 4. 提示词
 
-复制以下提示词给 AI agent，完成环境检测 → 下载源码 → 编译 → 安装 → 运行 Demo（完整版见 [mars/PROMPT.md](mars/PROMPT.md)）：
+安装与运行提示词（环境检测 → 下载源码 → 编译 → 安装 → 运行 Demo），见 [mars/PROMPT.md](mars/PROMPT.md)。
 
-```text
-你将在一台真实 Linux 机器上安装并运行 llama.cpp-mars（Mars HTHPCC 移植版）。请按顺序完成并在每步后报告结果；任一步失败即停止并说明原因：
-1. 检测运行环境：Mars GPU 驱动（/opt/htdriver，用 ht-smi 验证）与 HPCC SDK（/opt/hpcc）是否在位；缺失时给出安装引导（驱动/SDK 为系统级组件，不要自动安装）。
-2. 下载源码：git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
-3. 编译：bash mars/build.sh && bash mars/build_cmake.sh（CMake 路径，需 cmake/ninja）；或手工 htcc 路径 bash mars/build.sh && bash mars/build_llama.sh。
-4. 安装：优先 .run 自安装包（sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run，装入 /opt/llamacpp-mars）；或 bash mars/install.sh。
-5. 运行 Demo：llama-server -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --host 0.0.0.0 --port 8080，再 curl http://127.0.0.1:8080/health 验证。
-```
+> 本节不内联提示词正文；完整提示词（规范、精简）见 `mars/PROMPT.md`。
 
-## 编译
+## 5. 编译
 
 前置条件：HPCC SDK 与 cu-bridge 编译器包装环境（依赖与环境要求见下方 Requirements 节；完整环境与包装目录见 AGENTS.md）；CMake 路径另需 cmake/ninja。
 
@@ -74,7 +67,7 @@ bash mars/build_cmake.sh                          # CMake 全量构建（llama-c
 
 完整构建环境、依赖与实机注意事项见 [AGENTS.md](AGENTS.md)。
 
-## 验证
+## 6. 验证
 
 ```bash
 # 逐后端单独跑（-b 为单值参数，多连用仅最后一个生效且被跳过设备计入通过——勿作门禁）
@@ -85,7 +78,7 @@ test-backend-ops -b CPU
 
 测试条件：Mars GPU 真卡；后端算子测试全数通过；另以小模型 GPU vs CPU greedy 输出逐字节一致、llama-server OpenAI API 端到端生成 + llama-bench 为门禁；逐项测试数据见 [AGENTS.md](AGENTS.md)。
 
-## 运行（Demo）
+## 7. 运行（Demo）
 
 ### 安装
 
@@ -195,7 +188,7 @@ llama-cli    -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp
 - KV cache 当前构建固定 f16（FA 仅 f16×f16）；MoE 模型可叠加 MTP 加速
 - 完整参考（194 架构支持判断、量化详解、转换命令、显存估算、FAQ）：[MODEL-GUIDE.md](MODEL-GUIDE.md)
 
-## Requirements
+## 8. Requirements
 
 **硬件**：Mars GPU（真卡；多卡部署需 2 卡）。
 
@@ -209,7 +202,7 @@ llama-cli    -m <模型目录>/<Model>-Q4_K_M.gguf -ngl 99 --spec-type draft-mtp
 
 > 本项目为 C++ 工程，无 Python 依赖清单；构建依赖为 SDK + 工具链（系统级），运行库随包自带，故未设独立依赖安装脚本（构建环境搭建见 AGENTS.md）。
 
-## Release 情况
+## 9. Release 情况
 
 各版本以 tag 发布；Release 附两种安装形态（x86_64）：**`.run` 自安装包**（推荐，装入约定目录 `/opt/llamacpp-mars`，含卸载脚本）与 **tar.gz 预编译包**（配合 `mars/install.sh` 一键安装）；见 [Releases](../../releases) 页。
 

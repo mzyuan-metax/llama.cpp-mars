@@ -59,7 +59,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 1. 检测运行环境：Mars GPU 驱动（/opt/htdriver，ht-smi 验证）与 HPCC SDK（/opt/hpcc）在位；缺失给出引导，不自动装系统组件。
 2. 下载源码：git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
 3. 编译：bash mars/build.sh && bash mars/build_cmake.sh（或手工路径 bash mars/build.sh && bash mars/build_llama.sh）
-4. 安装：sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run（或 bash mars/install.sh）
+4. 安装：sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run（或 bash mars/install.sh）
 5. 验证：llama-server -m <模型.gguf> -ngl 99 --host 0.0.0.0 --port 8080，curl http://127.0.0.1:8080/health 确认。
 ```
 

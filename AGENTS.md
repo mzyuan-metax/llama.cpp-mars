@@ -469,6 +469,15 @@ Measured results (2026-12-22, branch v1.2.0.1, engine b13494, shipping build, 2x
   an external GPU workload (CUDA samples suite) interrupted gate runs; GPU work is now
   queued on idle (workspace rule), CPU work is core-limited.
 
+## Functional test closure & runner record (2026-12-25, §5A; AGENTS-carried, not in README)
+
+| Date | Scenario | Result | Notes |
+|---|---|---|---|
+| 2026-12-25 | One-click runner + real-machine final verification | **ALL PASS** | `bash mars/tests/run_all.sh` (GPU1 + flock + env/device-log/e2e parity; tbo optional leg). device_log rc=0 (`using device HPCC0` + `assigned to device HPCC0` layer offload; note: llama-cli device line format differs from tbo's — no `CDNA3-compat/Wave Size` line in llama-cli output). e2e_parity rc=0: Qwen3.5-2B IQ4_XS greedy 32 tok GPU(-ngl 99) vs CPU(-ngl 0) **byte-identical** (stdout decoration filtered: spinner frames + `t/s` timing lines). tbo leg: SKIPPED by default — the monorepo ggml/ subtree ships no tests/ directory (in-tree tbo not buildable); operator-gate evidence = 2026-12-22 same-source-tree engine proof (HPCC0 24537/0, HPCC1 24537/0, CPU 28732/0) + ggml-mars same-source shim gate; set LLAMA_TBO to run when a matching binary exists |
+| 2026-12-25 | Four-state lists added | in place | `mars/reports/ops-coverage.md` (per-backend 0 failures; VMM top_k_argsort SIGABRT as ⏳) + `cli-coverage.md` (300/301, `--split-mode row` ❌ upstream gap) + `service-api-coverage.md` (2/2 gate-probed endpoints; multimodal etc. ⏳); README bilingual ten sections |
+| 2026-12-25 | Runner pitfalls fixed during bring-up | documented | (1) VMM-enabled build tbo SIGABRT (known) — do not gate on build-cmake-vmm; (2) single-card pin enumerates as HPCC0 — HPCC1 leg needs both cards visible; (3) e2e filter must drop `t/s` timing lines and `Loading model` spinner; (4) b13494 `-no-cnv` completion-only → `-st` |
+| 2026-12-25 | Pre-push full-tree audit (audit.sh) | known-false-positive released | 2 hits, both upstream pre-existing content, manual release per mars-hpcc-llamacpp delivery checklist: (a) `vendor/cpp-httplib/httplib.cpp` `X509` = OpenSSL type name (not a GPU model); (b) `docs/build-riscv64-spacemit.md` X60/X100/X200 = Spacemit RISC-V core names (not GPU models). Upstream files not rewritten for audit (fidelity principle). New mars/ files and bilingual READMEs: zero hits |
+
 ## MTP (multi-token prediction) support
 
 - llama.cpp v1.2.0 has full MTP support: qwen4exp `graph_mtp` + `COMMON_SPECULATIVE_TYPE_DRAFT_MTP`

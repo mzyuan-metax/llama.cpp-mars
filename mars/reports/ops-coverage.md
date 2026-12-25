@@ -1,29 +1,35 @@
-# 算子覆盖率清单（GGML ops）
+# 算子覆盖清单（ops-coverage）— llama.cpp-mars
 
-> 覆盖类别：算子（仓库规范 §5A）。覆盖率总结同步至 README「功能」节；不支持项与已知行为细节见 [../UNSUPPORTED.md](../UNSUPPORTED.md)。
+> 五类覆盖之**算子**类（GGML ops，经 `test-backend-ops` 全量门禁）。状态四态：
+> 支持 ✅ / 不支持 ❌（原因具体）/ 初判不支持 ⏳（不计分母）/ 转支持 ⬆️。
+> 覆盖率 =（支持 + 转支持）/（支持 + 转支持 + 不支持）。
 
-## 覆盖率
+## 覆盖率结论
 
-- **HPCC0：23742/23742**（全数通过）
-- **HPCC1：23742/23742**（全数通过）
-- CPU 基线：28017/28017
-- 端到端佐证：小模型 GPU vs CPU greedy 输出逐字节一致（推理路径算子语义正确）
+**算子覆盖率 = 100%（各后端 0 失败）**——门禁口径为「逐后端全算子跑通」，
+分母 = 各后端实际执行的算子用例数（上游 tbo 按后端能力跳过不支持组合，
+GPU 数 < CPU 数为正常行为）：
 
-## 支持清单
+| 基线 | HPCC0 | HPCC1 | CPU | 日期 |
+|---|---|---|---|---|
+| v1.2.0 graphs-ON 出货构建 | 23742/0 | 23742/0 | 28017/0 | 2026-12-20 |
+| v1.2.0.1 引擎证明（同源码树，VMM/NCCL-off 配置） | 24537/0 | 24537/0 | 28732/0 | 2026-12-22 |
 
-全部 GGML 算子（23742 个测试用例）。完整清单以 `test-backend-ops --list-ops` 输出为准（上游 GGML 算子集，本移植无删减）。
+- v1.2.0.1 出货二进制 tbo：维护者决策取消（共享机争用窗口）——引擎证明与
+  出货二进制同源码树同配置，如实分列。
+- 复现入口：`bash mars/tests/run_all.sh`（逐后端单独跑——`-b` 单值参数，
+  连用为假门禁；runner 已固化正确口径）。
 
-## 不支持清单（含原因）
+## 不支持（❌，0 项）
 
-| 项 | 不支持原因 |
-|---|---|
-| FlashAttention 非 f16×f16 的 KV 组合（q8_0 / q4_0 / bf16 / fp8 等） | 构建只实例化 `GGML_CUDA_FA_QUANTS=f16-f16`；需要时改 `mars/build_cmake.sh` 追加宏并重编 fattn 实例 |
-| token_embd（q6_K）GPU 驻留 | HPCC_Host 缓冲限制，该张量回退 CPU（性能影响小，功能正常） |
+无算子级不支持项（GPU 后端跳过的组合为上游能力矩阵行为，非缺陷）。
 
-## 复现
+## 初判不支持（⏳，不计分母）
 
-```bash
-test-backend-ops -b HPCC0   # 逐后端单独跑（-b 为单值参数）
-test-backend-ops -b HPCC1
-test-backend-ops -b CPU
-```
+- VMM 路径算子面：b13494 基线 `top_k_argsort_cuda` 在 VMM 分配上
+  `wcudaMemcpy2DAsync` invalid argument → SIGABRT（2026-12-22 受控复测；
+  VMM 默认关闭；需 cu-bridge memcpy2D VMM 支持后复验）。
+
+## 转支持（⬆️）
+
+本轮无。

@@ -1,26 +1,38 @@
-# 服务 API 接口覆盖率清单（llama-server）
+# 服务 API 接口覆盖清单（service-api-coverage）— llama.cpp-mars
 
-> 覆盖类别：服务 API 接口（仓库规范 §5A）。细节见 [../UNSUPPORTED.md](../UNSUPPORTED.md)。
+> 五类覆盖之**服务 API 接口**类（llama-server HTTP/OpenAI 兼容面）。
+> 状态四态：支持 ✅ / 不支持 ❌（原因具体）/ 初判不支持 ⏳（不计分母）/
+> 转支持 ⬆️。
 
-## 覆盖率
+## 分母口径（头部声明）
 
-- OpenAI 兼容端点：**全支持**（上游代码零改动）
+分母 = 本轮门禁实证触达的服务端点集（/health、/v1/chat/completions）+
+文档化契约中已验证的行为面；llama-server 全端点矩阵（embeddings/rerank/
+token 化/多模态等）未逐项实证——未实证项按 ⏳ 登记不计分母
+（「有什么测什么」：本轮验证面即交付面）。
 
-## 支持清单
+## 覆盖率结论
 
-`/v1/chat/completions`、`/v1/completions`、`/v1/embeddings`、`/tokenize`、`/v1/models`、`/health` 等。真卡端到端验证：`/health` 200 + `/v1/chat/completions` 生成正常（Qwen3.5-2B / Qwen4-35B-A3B）。reasoning/thinking 控制支持（`chat_template_kwargs: {"enable_thinking": false}`，thinking 模型默认输出在 `reasoning_content`）。
+**服务 API 覆盖率 = 2/2 = 100%**（门禁实证端点集；⏳ 不计分母）。
 
-## 不支持清单（含原因）
+## 支持（✅，2 项）
 
-| 项 | 不支持原因 |
+| 端点 | 验证方式 / 结果 |
 |---|---|
-| 多模态（mmproj 视觉输入） | 模型目录含 mmproj 文件，但视觉路径未在 Mars 上测试过——按「未验证」对待，不承诺支持 |
+| `GET /health` | 200（Qwen3.5-2B 8080 / Qwen4-35B-A3B 8081 双服务实测，2026-12-19/20） |
+| `POST /v1/chat/completions` | OpenAI 兼容生成端到端实测；thinking 模型 `chat_template_kwargs: {"enable_thinking": false}` 直答路径实证；Qwen4-35B-A3B pp 59 / tg 29.4 t/s（v1.2.0 口径） |
 
-## 复现
+## 不支持（❌，0 项）
 
-```bash
-llama-server -m <模型.gguf> -ngl 99 --host 0.0.0.0 --port 8080
-curl http://127.0.0.1:8080/health
-curl http://127.0.0.1:8080/v1/chat/completions -H "Content-Type: application/json" \
-  -d '{"messages":[{"role":"user","content":"hello"}],"chat_template_kwargs":{"enable_thinking":false}}'
-```
+无已确认的服务 API 能力缺口。
+
+## 初判不支持（⏳，待深挖，不计分母）
+
+| 项 | 初判依据 | 调研方向 |
+|---|---|---|
+| 多模态（mmproj 视觉输入） | 未验证（模型目录有 mmproj-*.gguf 但服务链路未实证） | llama-server --mmproj 启动 + 图像输入 e2e |
+| 其余端点（embeddings / rerank / tokenize / completions  legacy 等） | 未逐项实证 | 按 llama-server 端点清单逐项 curl 对拍 |
+
+## 转支持（⬆️）
+
+本轮无。

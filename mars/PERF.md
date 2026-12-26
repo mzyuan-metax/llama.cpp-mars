@@ -27,10 +27,22 @@
    加速比；llama.cpp-mars 既有 GPU 证据见 AGENTS §6：Qwen3.5-2B tg128 90.81 t/s @
    graphs ON——CPU 81.68 与之对照量级合理）。
 
+## GPU（HPCC）面基线（2026-12-26 实测，ngl=99，驱动态恢复后补录）
+
+| test | t/s |
+|---|---|
+| pp512 | **5446.38 ± 377.93** |
+| tg128 | **139.62 ± 0.14** |
+
+**GPU/CPU 加速比**：pp 5446/1030 ≈ **5.3×**；tg 139.6/81.7 ≈ **1.7×**（decode 带宽
+bound 特征：2B IQ4 逐 token 1.12 GiB 权重读取，GPU 高带宽未完全展开 = 小模型
+decode 延迟 bound 口径）。与 AGENTS §6 既有 GPU 证据（Qwen3.5-2B BF16 tg128 90.81
+t/s @ graphs ON）为不同量化变体，不作直接对照。
+
 ## 复现命令
 
 ```bash
 cd <build-cmake>/bin
-CUDA_VISIBLE_DEVICES= ./llama-bench -m <gguf> -ngl 0 -p 512 -n 128   # CPU 面（本台账）
-./llama-bench -m <gguf> -ngl 99 -p 512 -n 128                        # GPU 面（恢复后）
+CUDA_VISIBLE_DEVICES= ./llama-bench -m <gguf> -ngl 0 -p 512 -n 128   # CPU 面
+./llama-bench -m <gguf> -ngl 99 -p 512 -n 128                        # GPU 面
 ```

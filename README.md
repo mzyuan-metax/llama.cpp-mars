@@ -17,8 +17,8 @@ Mars GPU hardware.
 
 | Branch | Version | Highlights |
 |---|---|---|
-| `main` | 1.2.0.1 | engine baseline b13494; VMM off by default; multi-GPU tensor/layer + MTP + CUDA graphs |
-| `v1.2.0.1` | 1.2.0.1 | version branch |
+| `main` | 1.2.0 | engine baseline b13494; VMM off by default; multi-GPU tensor/layer + MTP + CUDA graphs |
+| `v1.2.0` | 1.2.0 | version branch |
 
 > Version line and release identifiers (incl. SDK version) live in
 > [AGENTS.md](AGENTS.md) and tags; this section records upstream versions only.
@@ -73,7 +73,7 @@ Install and verify llama.cpp-mars on a Mars HTHPCC real machine, step by step, r
 1. Detect environment: Mars GPU driver (/opt/htdriver, verify with ht-smi) and HPCC SDK (/opt/hpcc); guide if missing, never auto-install system components.
 2. Download source: git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
 3. Build: bash mars/build.sh && bash mars/build_cmake.sh (or manual path bash mars/build.sh && bash mars/build_llama.sh)
-4. Install: sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run (or bash mars/install.sh)
+4. Install: sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run (or bash mars/install.sh)
 5. Verify: llama-server -m <model.gguf> -ngl 99 --host 0.0.0.0 --port 8080, then curl http://127.0.0.1:8080/health.
 ```
 
@@ -116,7 +116,7 @@ all binaries and runtime libs embedded. Host prerequisites: Mars GPU driver
 checks; guidance only, never auto-installs system components):
 
 ```bash
-sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run   # install (root)
+sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run   # install (root)
 sudo /opt/llamacpp-mars/uninstall.sh                      # uninstall (manifest-driven, zero residue)
 ```
 

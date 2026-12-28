@@ -5,7 +5,7 @@
 llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支持 GPU/CPU 推理与 OpenAI 兼容服务）。本仓库是其 Mars HTHPCC（hpcc）源码移植版：保持 llama.cpp 算法与接口，以双宏 vendor shim 方案完成到 hpcc 工具链（`htcc` 编译器 + `cu-bridge` CUDA 兼容层）的适配，并已在真实 Mars GPU 上完成编译与功能验证。
 
 > 上游源：[ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp)（MIT License）。
-> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（版本分支 `v1.2.0.1`，引擎基线 b13494）——
+> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6`（`main` = v1.2.0 版本线，引擎基线 b13494）——
 > 本仓发布版本标识；其余版本线信息见 tags 与 [AGENTS.md](AGENTS.md)。
 
 ## 特性

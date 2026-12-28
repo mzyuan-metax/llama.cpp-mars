@@ -12,8 +12,8 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 
 | 分支 | 版本 | 特性要点 |
 |---|---|---|
-| `main` | 1.2.0.1 | 引擎基线 b13494；VMM 默认关闭；多卡 tensor/layer + MTP + CUDA graphs |
-| `v1.2.0.1` | 1.2.0.1 | 版本分支 |
+| `main` | 1.2.0 | 引擎基线 b13494；VMM 默认关闭；多卡 tensor/layer + MTP + CUDA graphs |
+| `v1.2.0` | 1.2.0 | 版本分支 |
 
 > 版本线与发布标识（含 SDK 版本）见 [AGENTS.md](AGENTS.md) 与 tags；本节只记上游版本（SDK 版本仅以安装包名 / `HTHPCC SDK ≥` 约束形式出现，§5.2 例外）。
 
@@ -61,7 +61,7 @@ llama.cpp 是轻量级 LLM 推理引擎（C/C++ 实现，GGUF 模型格式，支
 1. 检测运行环境：Mars GPU 驱动（/opt/htdriver，ht-smi 验证）与 HPCC SDK（/opt/hpcc）在位；缺失给出引导，不自动装系统组件。
 2. 下载源码：git clone https://github.com/mzyuan-metax/llama.cpp-mars.git
 3. 编译：bash mars/build.sh && bash mars/build_cmake.sh（或手工路径 bash mars/build.sh && bash mars/build_llama.sh）
-4. 安装：sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run（或 bash mars/install.sh）
+4. 安装：sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run（或 bash mars/install.sh）
 5. 验证：llama-server -m <模型.gguf> -ngl 99 --host 0.0.0.0 --port 8080，curl http://127.0.0.1:8080/health 确认。
 ```
 
@@ -94,7 +94,7 @@ test-backend-ops -b CPU
 **方式一：`.run` 自安装包（推荐）**——单文件，内嵌全部二进制与运行库。宿主机前置条件：Mars GPU 驱动（`/opt/htdriver`）与 HPCC SDK（`/opt/hpcc`）已安装（安装器 preflight 检查，缺失时给出引导，不自动安装系统组件）：
 
 ```bash
-sudo bash llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run   # 安装（需 root）
+sudo bash llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run   # 安装（需 root）
 sudo /opt/llamacpp-mars/uninstall.sh                      # 卸载（清单驱动，零残留）
 ```
 

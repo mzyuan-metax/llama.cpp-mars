@@ -8,7 +8,8 @@ If `AGENTS.local.md` exists at the repository root, read it. It holds the user's
 
 ---
 
-> **Mars 版本**：`llama.cpp1.2.0.1-hpcc3.10.2.6`（已合并入 `main`；引擎基线 b13494，tag `v1.2.0.1+hpcc3.10.2.6`）。
+> **Mars 版本**：`llama.cpp1.2.0-hpcc3.10.2.6`（`main` = v1.2.0 版本线；引擎基线 b13494，
+> tag `v1.2.0-hpcc3.10.2.6`；原内部迭代版本线 1.2.0.1 已归一入 1.2.0，2026-12-28）。
 
 ## Rules
 
@@ -359,9 +360,14 @@ Fork-specific implementation notes. The upstream rules above do not apply here.
   9f273baf14c8261f747424378f282eb07b3259c3c495042202ed6eff4b1fbf4c, 62165906 bytes;
   before that graphs-OFF e8dbf68d0915bd9a66159c114d6bee4fbc4234a8d91673ca766ed7f833720624,
   62160194 bytes). Asset name unchanged, so `mars/install.sh` needs no update.
-- v1.2.0.1 asset (branch `v1.2.0.1`): `llama-cpp-mars-v1.2.0.1-hpcc3.10.2.6-linux-x86_64.tar.gz`
-  (65640506 bytes, sha256 58446a9a64eb6868088f1a79a627e8cf83ad6acac4eb5fc9f740672a31be7c3b;
-  engine b13494, VMM compiled out, NCCL-HCCL carried; built + gated 2026-12-22).
+- v1.2.0 asset (unified version line, tag `v1.2.0-hpcc3.10.2.6`):
+  `llama-cpp-mars-v1.2.0-hpcc3.10.2.6-linux-x86_64.tar.gz`
+  (65632992 bytes, sha256 34ea3ed5c8bc0b45e61cf239d306192a7550c81a7cd0876fd8fd063e14337745;
+  engine b13494, VMM compiled out, NCCL-HCCL carried; binaries byte-identical to the former
+  v1.2.0.1 asset (sha256 58446a9a64eb6868088f1a79a627e8cf83ad6acac4eb5fc9f740672a31be7c3b,
+  65640506 bytes, built + gated 2026-12-22), only the VERSION metadata renamed 1.2.0.1 -> 1.2.0
+  and repacked 2026-12-28 for the version-line unification; the asset name reuses the retired
+  v1.2.0-era name above, whose Release was removed on 2026-12-28).
 
 ## .run self-extracting installer (2026-12-22)
 
@@ -407,11 +413,13 @@ manifest, profile.d-only environment, self-contained, auditable.
 - Uninstall: `sudo /opt/llamacpp-mars/uninstall.sh`
 - v1.2.0 .run asset: `llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run`
   (60479449 bytes, sha256 1513aec05af6eaf48bddf9395c6ae6d8dc030554d23a389fa1621878b2221f6e).
-- v1.2.0.1 .run asset: `llamacpp-mars-v1.2.0.1-hpcc3.10.2.6-x86_64.run`
-  (63827617 bytes, sha256 73524fc479a290c965faf5bcb87329e097a4f0f1a725abd94682874d43391cc0;
-  built from the v1.2.0.1 release tarball with mars/pack.sh, install/uninstall verified on
-  the real machine 2026-12-23 — preflight pass, ldd self-contained, llama-cli --version OK,
-  zero-residue uninstall).
+- v1.2.0 .run asset (unified version line): `llamacpp-mars-v1.2.0-hpcc3.10.2.6-x86_64.run`
+  (63896637 bytes, sha256 4091e74e7bbc42f0bff300d77ade4067e05e54120dc9150c1ec7fe4f00e82967;
+  packed 2026-12-28 with mars/pack.sh from the unified-line release tarball; binaries
+  byte-identical to the former v1.2.0.1 .run (sha256
+  73524fc479a290c965faf5bcb87329e097a4f0f1a725abd94682874d43391cc0, 63827617 bytes), whose
+  install/uninstall were verified on the real machine 2026-12-23 — preflight pass, ldd
+  self-contained, llama-cli --version OK, zero-residue uninstall).
 
 ## Verification gates
 

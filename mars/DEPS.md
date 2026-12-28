@@ -25,4 +25,4 @@
 
 ## 精确版本
 
-确切构建版本（含 SDK 版本标识 `llama.cpp1.2.0.1-hpcc3.10.2.6`）见 [AGENTS.md](../AGENTS.md) §1 与 tags；wheel/`.run` 文件名承载版本标识。
+确切构建版本（含 SDK 版本标识 `llama.cpp1.2.0-hpcc3.10.2.6`）见 [AGENTS.md](../AGENTS.md) §1 与 tags；wheel/`.run` 文件名承载版本标识。
